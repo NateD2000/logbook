@@ -36,6 +36,20 @@ const n = mails.length;
 await req("/logbook", { method: "POST", body: form({ email: "tess@example.com" }) });
 assert.equal(mails.length, n, "no second notice for the same address");
 
+// one-tap approve link: opening it changes nothing, the button approves, the link works once
+await req("/logbook", { method: "POST", body: form({ email: "uma@example.com" }) });
+const link = /\/logbook\/approve\?t=[\w-]+/.exec(mails.at(-1).text)[0];
+r = await req(link);
+assert.match(await r.text(), /uma@example.com<\/b> asked/);
+assert.equal(db.prepare("SELECT status FROM accounts WHERE email='uma@example.com'").get().status, "pending");
+const at = new URL(O + link).searchParams.get("t");
+assert.equal((await req("/logbook/approve", { method: "POST", headers: { Origin: "https://evil.example" }, body: form({ t: at, action: "approve" }) })).status, 403);
+await req("/logbook/approve", { method: "POST", body: form({ t: at, action: "approve" }) });
+assert.equal(db.prepare("SELECT status FROM accounts WHERE email='uma@example.com'").get().status, "approved");
+assert.equal(mails.at(-1).to, "uma@example.com");
+assert.equal((await req(link)).status, 410);
+assert.equal((await req("/logbook/approve?t=nope")).status, 410);
+
 // connector refuses without a token and points at its metadata
 r = await req("/logbook/mcp", { method: "POST", body: "{}" });
 assert.equal(r.status, 401);
@@ -63,7 +77,7 @@ assert.equal((await req("/logbook/admin")).status, 200);
 await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "nate@example.com" }) });
 r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "code", email: "nate@example.com", code: lastCode() }) });
 const cookie = r.headers.get("Set-Cookie").split(";")[0];
-assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict/);
+assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);
 assert.equal((await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example" }, body: form({ email: "tess@example.com", action: "approve" }) })).status, 403);
 await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: O }, body: form({ email: "tess@example.com", action: "approve" }) });
 assert.equal(mails.at(-1).to, "tess@example.com");
