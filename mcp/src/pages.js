@@ -42,14 +42,14 @@ export const setup = () => page("Set up", `
 <div class="card"><b>Claude Pro or Max:</b> open <a href="https://claude.ai/customize/connectors">claude.ai, Connectors</a>, select <b>+ Add</b>, then <b>Add custom connector</b>. Paste <code>${CONNECTOR}</code>, then <b>Continue</b> and <b>Add</b>.<br><br>
 <b>Claude Team or Enterprise:</b> members can't add custom connectors themselves; that's Claude's rule. An Owner adds it once under <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>. Then you find it under Connectors, select <b>Connect</b>, and sign in with your own account. Everyone signs in separately; nothing is shared between members. <a href="/logbook/it">Send your admin the IT kit.</a><br><br>
 <b>Or add it yourself in Claude Code</b> (any plan, unless your admin has locked this): <code>claude mcp add --transport http logbook ${CONNECTOR}</code>. Your Logbook still lives on claude.ai, so the full experience is there.</div>
-<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google or Microsoft, or enter your email and the 6-digit code we email you. No password.</p>
+<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google, Microsoft or Claude where shown, or enter your email and the 6-digit code we email you. No password.</p>
 <h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
 <h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or the developer remove your access</td></tr>
 <tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
-<tr><td>If you sign in with Google or Microsoft: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
+<tr><td>If you sign in with Google, Microsoft or Claude: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
 <tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
 <tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So the developer can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
 
@@ -67,7 +67,7 @@ export const privacy = () => page("Privacy", `
 <li><b>Nightly re-check.</b> Each night, stored text is checked again with the current rules, and anything that fails is deleted.</li></ol>
 <h2>How it's used</h2><p>Only to let you sign in, to email you sign-in codes and access decisions, and to improve the Logbook from what you chose to send. Never sold, rented or shared for advertising. No profiling and no automated decisions about you.</p>
 <h2>Who can see it</h2><p>Only the developer, after signing in with a code sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
-<h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google or Microsoft, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
+<h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google, Microsoft or Claude, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
 <h2>Security</h2><p>HTTPS only. Codes and tokens are stored only as one-way hashes. Approved emails only, with limits on codes and tries. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
 <h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. To close your access and delete your email address too, or for any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
 <h2>Children</h2><p>The service is for people 18 and older. We don't knowingly collect data from anyone younger. If you think we have, email us and we'll delete it.</p>
@@ -83,7 +83,7 @@ I'd like to try Logbook, a free open-source tool that helps Claude keep track of
 What it is: a Claude artifact that lives in my own Claude account, plus a remote MCP connector that gives Claude the setup instructions and a blank template. The connector cannot read my Logbook or my chats.
 
 Connector URL: ${CONNECTOR}
-Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google or Microsoft sign-in or an emailed one-time code.
+Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google, Microsoft or Claude sign-in or an emailed one-time code.
 Data it keeps: my email address, and only the feedback or usage counts I choose to send, after I've read the exact text. No company data. Details: https://nateholmes.ai/logbook/privacy
 Admin guide: https://nateholmes.ai/logbook/it
 Source code (GPL-3.0): ${SOURCE}
@@ -100,7 +100,7 @@ export const itkit = () => page("For IT", `
 <tr><td>What it is</td><td>A Claude artifact in the user's own account, plus a remote MCP connector that delivers the instructions (skill) and the template link</td></tr>
 <tr><td>Connector URL</td><td><code>${CONNECTOR}</code></td></tr>
 <tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on the developer's Cloudflare account. HTTPS on port 443</td></tr>
-<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google or Microsoft (OpenID Connect, signed ID token checked on the server, verified email only, no client secret held), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
+<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google, Microsoft or Claude (OpenID Connect, signed ID token checked on the server, verified email only; Claude uses the code flow with PKCE and a client secret kept as a Worker secret), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
 <tr><td>Access</td><td>Only addresses the developer approves. Removing a user deletes their tokens and everything they sent</td></tr>
 <tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
 <tr><td>Data kept</td><td>See the table below</td></tr>
