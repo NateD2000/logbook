@@ -10,6 +10,7 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 |---|---|---|
 | Email address, a random tester name, approval status | Sign-in | Until the member or Nate removes access |
 | Sign-in codes and tokens, as SHA-256 hashes only | Keep the member signed in | Codes 15 min; access 1 hour; refresh 30 days, one use each |
+| With Google or Microsoft sign-in: only the verified email they return (scope `openid email`) | Match the member to their approved address | Not kept beyond the email above |
 | Times codes were sent | Limit to 5 codes an hour | 24 hours |
 | Feedback and weekly usage reports the member chose to send, under their tester name | Improve the Logbook | Until the member deletes them, at most 365 days |
 
