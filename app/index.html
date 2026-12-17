@@ -110,7 +110,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 .map3d{width:100%;height:min(62vh,560px);border-radius:var(--r);background:radial-gradient(ellipse at 50% 40%,#172238 0%,#0B1220 60%,#05080F 100%);cursor:grab;touch-action:none;display:block}
 .map3d:active{cursor:grabbing}
 .side{display:flex;flex-direction:column;gap:10px;max-height:min(62vh,560px);overflow:auto}
-.stack2{display:flex;flex-direction:column;gap:10px}
+.stack2{display:flex;flex-direction:column;gap:10px}.conf{border-left:3px solid var(--ac);padding-left:8px;margin:6px 0}.up{color:#1a7f4b;font-weight:600}.down{color:#b4532a;font-weight:600}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}.tile{border:1px solid var(--ln);border-radius:12px;padding:10px;font-size:13px;color:var(--mu)}.tile b{display:block;font-size:24px;color:var(--tx)}
 .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .clu{display:grid;grid-template-columns:12px minmax(0,1fr);gap:10px;align-items:start}.clu .dot{margin-top:5px}
 .cname{font-weight:700;margin-bottom:4px}
@@ -266,7 +266,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="sgroup">
       <h3>Check-ins</h3>
       <div><div class="note" style="margin-bottom:6px">How often Claude offers to save: Quiet offers only commitments, decisions, deadlines, metrics, definitions and wins. Eager offers anything on your list.</div><div class="seg" id="sAsk" role="group" aria-label="How often Claude asks"></div></div>
-      <label style="flex-direction:row;align-items:flex-start;gap:10px;color:var(--tx);font-size:15px"><input type="checkbox" id="sWeekly" style="margin-top:4px"> <span><b>Weekly review</b><br><span class="note">The first time you chat with Claude each week, it runs a five-minute review: what's overdue, what's due this week, what you're waiting on and who's late, and any new wins worth keeping for reviews. For each item it offers to mark done, change the date or carry it forward. You can also run one here any time.</span></span></label>
+      <label style="flex-direction:row;align-items:flex-start;gap:10px;color:var(--tx);font-size:15px"><input type="checkbox" id="sWeekly" style="margin-top:4px"> <span><b>Weekly review</b><br><span class="note">On by default. The first time you chat with Claude each week, it runs a five-minute review. It starts with what stood out: entries that may contradict older ones, what you changed, and subjects or people that came up more or less than usual. Then what's overdue, due this week, who you're waiting on, and new wins and metrics worth keeping for reviews. Patterns, This week shows the same thing any time. For each item it offers to mark done, change the date or carry it forward. You can also run one here any time.</span></span></label>
       <div class="row"><button class="btn sm" type="button" id="sReviewNow">Run a review now</button></div>
     </div>
     <div class="sgroup" id="sShareGroup"></div>
@@ -286,7 +286,7 @@ const TYPES = {commitment:'Commitment',decision:'Decision',deadline:'Deadline',w
 const SCHEMES = {ink:'Ink and Paper',clear:'Clear Deck',night:'Night Watch'};
 const MODES = {light:'Light',dark:'Dark',system:'System'};
 const ASKS = {quiet:'Quiet',balanced:'Balanced',eager:'Eager'};
-const DEFAULTS = {catch:['commitment','decision','deadline','waiting','lesson','metric','definition','win'],catchExtra:[],neverSave:[],restricted:['HR','Legal','Health','Pay'],restrictedOff:[],ask:'balanced',stopAsking:[],store:'logbook-app',scheme:'clear',mode:'system',weeklyReview:false,version:1};
+const DEFAULTS = {catch:['commitment','decision','deadline','waiting','lesson','metric','definition','win'],catchExtra:[],neverSave:[],restricted:['HR','Legal','Health','Pay'],restrictedOff:[],ask:'balanced',stopAsking:[],store:'logbook-app',scheme:'clear',mode:'system',weeklyReview:true,version:1};
 const use = n => (window.claude && window.claude.use) ? window.claude.use(n) : Promise.resolve(null);
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c)); return e; };
@@ -707,6 +707,55 @@ async function syncShares() {
   if ($('setDlg').open) renderSharing();
   if (again) { again = false; queueSync(500); }
 }
+// REVIEW-START
+// Pure: what stood out in a window of days ending at now (a Date), and accomplishments for a period.
+const STOP = new Set('the and for with from that this into onto over under moves move to of on in at by a an is are be our new next'.split(' '));
+const words = t => String(t || '').toLowerCase().split(/[^a-z0-9$%.]+/).filter(w => w.length >= 4 && !STOP.has(w));
+// A metric or definition is keyed by the part before its last colon ("Hiring pipeline: 51" -> "hiring pipeline").
+const keyOf = e => { const t = String(e.title || ''), i = t.lastIndexOf(':'); return (i > 0 ? t.slice(0, i) : t).trim().toLowerCase(); };
+const valueOf = e => { const t = String(e.title || ''), i = t.lastIndexOf(':'); return i > 0 ? t.slice(i + 1).trim() : ''; };
+const numOf = v => { const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+function weekDigest(list, now, days = 7) {
+  const end = now.getTime(), start = end - days * 864e5, prior = start - 4 * days * 864e5;
+  const at = s => s ? new Date(s).getTime() : NaN, inWin = s => at(s) > start && at(s) <= end, inPrior = s => at(s) > prior && at(s) <= start;
+  const byId = new Map(list.map(e => [e.id, e])), added = list.filter(e => inWin(e.createdAt));
+  const changes = added.filter(e => e.supersedes && byId.has(e.supersedes)).map(e => ({from: byId.get(e.supersedes), to: e}));
+  const count = (rows, f) => rows.reduce((m, e) => { for (const k of f(e)) if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+  const tagsOf = e => [...new Set((e.tags || []).map(t => String(t).toLowerCase()))], whoOf = e => e.who ? [e.who] : [];
+  const trend = f => { const now_ = count(added, f), was = count(list.filter(e => inPrior(e.createdAt)), f), out = [];
+    for (const [k, n] of Object.entries(now_)) { const avg = (was[k] || 0) / 4; if (n >= 2 && n >= 2 * avg) out.push({key: k, now: n, avg: Math.round(avg * 10) / 10, dir: 'up'}); }
+    for (const [k, n] of Object.entries(was)) if (!now_[k] && n / 4 >= 1) out.push({key: k, now: 0, avg: n / 4, dir: 'down'});
+    return out.sort((a, b) => (b.now - b.avg) - (a.now - a.avg)); };
+  const live = list.filter(e => e.status === 'active'), conflicts = [];
+  for (const e of added.filter(x => x.status === 'active' && ['decision', 'definition', 'metric'].includes(x.type)))
+    for (const o of live) {
+      if (o.id === e.id || o.type !== e.type || at(o.createdAt) >= at(e.createdAt) || o.supersedes === e.id || e.supersedes === o.id) continue;
+      const same = e.type === 'decision' ? tagsOf(e).some(t => tagsOf(o).includes(t)) && words(e.title).some(w => words(o.title).includes(w)) : keyOf(e) === keyOf(o);
+      if (same) conflicts.push({a: o, b: e});
+    }
+  return {added: added.length, done: list.filter(e => inWin(e.doneAt)), changes, conflicts, subjects: trend(tagsOf), people: trend(whoOf),
+    wins: added.filter(e => e.type === 'win' && e.status !== 'superseded'), metrics: added.filter(e => e.type === 'metric')};
+}
+// who: '' for everyone, 'me' for the member's own (blank who), or a name.
+function accomplishments(list, from, to, who = '') {
+  const at = s => s ? new Date(s).getTime() : NaN, inP = s => at(s) >= from && at(s) <= to;
+  const mine = e => who === '' || (who === 'me' ? !e.who : String(e.who || '').toLowerCase() === who.toLowerCase());
+  const wins = list.filter(e => e.type === 'win' && e.status !== 'superseded' && inP(e.createdAt) && mine(e)).sort((a, b) => at(a.createdAt) - at(b.createdAt));
+  const closed = list.filter(e => ['commitment', 'deadline'].includes(e.type) && e.status === 'done' && inP(e.doneAt) && mine(e));
+  const onTime = closed.filter(e => !e.due || at(e.doneAt) < new Date(e.due + 'T00:00').getTime() + 864e5).length;
+  const themes = Object.entries(wins.reduce((m, e) => { const t = (e.tags || [])[0] || 'Other'; m[t] = (m[t] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const people = Object.entries(wins.reduce((m, e) => { const k = e.who || ''; m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const series = {};
+  for (const e of list.filter(e => e.type === 'metric' && at(e.createdAt) <= to && mine(e))) (series[keyOf(e)] ||= []).push(e);
+  const metrics = Object.values(series).map(es => { es.sort((a, b) => at(a.createdAt) - at(b.createdAt));
+    const inside = es.filter(e => inP(e.createdAt)); if (!inside.length) return null;
+    const before = es.filter(e => at(e.createdAt) < from).pop(), first = before || inside[0], last = inside[inside.length - 1];
+    const a = numOf(valueOf(first)), b = numOf(valueOf(last));
+    return {name: String(last.title).slice(0, String(last.title).lastIndexOf(':') > 0 ? String(last.title).lastIndexOf(':') : undefined).trim(), from: valueOf(first), to: valueOf(last), change: a !== null && b !== null && first !== last ? b - a : null, updates: inside.length, entry: last};
+  }).filter(Boolean);
+  return {wins, closed: closed.length, onTime, themes, people, metrics};
+}
+// REVIEW-END
 // PATTERNS-START
 // Pure: turns entries into the three Patterns views. now is a Date; hours are local.
 function patterns(list, now) {
@@ -846,11 +895,13 @@ function renderMapSide() {
     : el('div', {class:'stack2'}, el('h3', {}, g.clusters.length + ' clusters'),
         ...g.clusters.slice(0, 9).map(c => el('div', {class:'clu'}, el('span', {class:'dot', style:'background:' + colorOf(c.members[0].cluster)}), el('div', {}, el('div', {class:'cname'}, c.name), el('div', {class:'row'}, ...c.members.slice(0, 8).map(m => el('button', {type:'button', class:'chip sm', onclick: () => selectNode(m.id)}, m.label))))))));
 }
-let patView = 'patterns';
+let patView = 'week', winPeriod = 'year', winWho = '';
 function renderPat() {
   if (mapStop) { mapStop(); mapStop = null; }
-  $('patTabs').replaceChildren(...Object.entries({patterns: 'Patterns', map: 'Subject map'}).map(([k, l]) => el('button', {type:'button', class: patView === k ? 'on' : '', 'aria-pressed': String(patView === k), onclick: () => { patView = k; renderPat(); }}, l)));
+  $('patTabs').replaceChildren(...Object.entries({week: 'This week', wins: 'Accomplishments', patterns: 'Patterns', map: 'Subject map'}).map(([k, l]) => el('button', {type:'button', class: patView === k ? 'on' : '', 'aria-pressed': String(patView === k), onclick: () => { patView = k; renderPat(); }}, l)));
   if (patView === 'patterns') return renderPatterns();
+  if (patView === 'week') return renderWeek();
+  if (patView === 'wins') return renderWins();
   mapGraph = subjectGraph(entries, mapLens, 80, settings.restricted);
   if (mapSel && !mapGraph.nodes.some(n => n.id === mapSel)) mapSel = null;
   $('patBody').replaceChildren(
@@ -858,6 +909,36 @@ function renderPat() {
       el('span', {class:'note'}, 'Bigger orbs have more entries. Drag to rotate, scroll to zoom, select one. Ringed orbs are people; dashed red rings hold private entries.')),
     el('div', {class:'mapwrap'}, drawMap3d(mapGraph), el('div', {id:'mapSide', class:'side'})));
   renderMapSide();
+}
+const linkRow = (e, extra) => el('button', {type:'button', class:'mrow', onclick: () => { $('patDlg').close(); openView(e.id); }}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), ' ', e.title, extra ? el('span', {class:'note'}, ' · ' + extra) : null);
+const shortDate = s => new Date(s).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+function renderWeek() {
+  const w = weekDigest(entries, new Date()), sec = (title, note, rows, empty) => [el('h3', {}, title), note ? el('div', {class:'note'}, note) : null, ...(rows.length ? rows : [el('div', {class:'note'}, empty)])].filter(Boolean);
+  const trendRow = t => el('div', {class:'prow'}, el('span', {}, t.key), el('span', {class: t.dir === 'up' ? 'up' : 'down'}, t.dir === 'up' ? '▲ ' + t.now + ' this week' : '▼ quiet this week'), el('span', {class:'note'}, t.avg ? 'usually ' + t.avg + ' a week' : 'new this week'));
+  $('patBody').replaceChildren(
+    el('div', {class:'note'}, 'The last 7 days, compared with the 4 weeks before. ' + w.added + ' new entries, ' + w.done.length + ' closed.'),
+    ...sec('Check: may conflict', 'Two active entries that look like they say different things. Keep the one that is right and change the other, so it is marked replaced.', w.conflicts.map(c => el('div', {class:'conf'}, linkRow(c.a, 'older, ' + shortDate(c.a.createdAt)), linkRow(c.b, 'newer, ' + shortDate(c.b.createdAt)))), 'Nothing new contradicts an older entry.'),
+    ...sec('What changed', 'Entries you replaced this week, old to new.', w.changes.map(c => el('div', {class:'conf'}, el('div', {class:'note', style:'text-decoration:line-through'}, c.from.title), linkRow(c.to))), 'Nothing was replaced.'),
+    ...sec('Trends', null, [...w.subjects.slice(0, 4), ...w.people.slice(0, 3)].map(trendRow), 'No subject or person stands out yet.'),
+    ...sec('Wins and metrics this week', null, [...w.wins, ...w.metrics].map(e => linkRow(e, e.who || '')), 'None logged this week.'),
+    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri', onclick: () => { $('patDlg').close(); askNow(REVIEW_PROMPT); }}, 'Run the full review with Claude')));
+}
+const PERIODS = {week: ['This week', 7], quarter: ['Last 90 days', 90], year: ['This year', 0], all: ['All time', -1]};
+function periodStart(k, now) { const [, d] = PERIODS[k]; return d > 0 ? now.getTime() - d * 864e5 : d === 0 ? new Date(now.getFullYear(), 0, 1).getTime() : 0; }
+function renderWins() {
+  const now = new Date(), r = accomplishments(entries, periodStart(winPeriod, now), now.getTime(), winWho);
+  const names = [...new Set(entries.filter(e => e.type === 'win' && e.who).map(e => e.who))].sort();
+  const seg = (opts, cur, set, label) => el('div', {class:'seg', role:'group', 'aria-label': label}, ...opts.map(([k, l]) => el('button', {type:'button', class: cur === k ? 'on' : '', 'aria-pressed': String(cur === k), onclick: () => { set(k); renderWins(); }}, l)));
+  const whoLabel = winWho === '' ? 'everyone' : winWho === 'me' ? 'you' : winWho, maxT = Math.max(1, ...r.themes.map(t => t[1]));
+  const prompt = 'Draft ' + (winWho === 'me' || winWho === '' ? 'my' : winWho + "'s") + ' accomplishments for a performance review, ' + PERIODS[winPeriod][0].toLowerCase() + ': group wins by theme with dates, show each metric from its starting to latest value, and count commitments closed and on time. Use only Logbook entries and link each one.';
+  $('patBody').replaceChildren(
+    el('div', {class:'row', style:'justify-content:space-between'}, seg(Object.entries(PERIODS).map(([k, [l]]) => [k, l]), winPeriod, k => winPeriod = k, 'Period'), seg([['', 'Everyone'], ['me', 'You'], ...names.map(n => [n, n])], winWho, k => winWho = k, 'Whose')),
+    el('div', {class:'tiles'}, el('div', {class:'tile'}, el('b', {}, String(r.wins.length)), 'wins'), el('div', {class:'tile'}, el('b', {}, String(r.closed)), 'commitments closed'), el('div', {class:'tile'}, el('b', {}, r.closed ? Math.round(100 * r.onTime / r.closed) + '%' : '-'), 'on time'), el('div', {class:'tile'}, el('b', {}, String(r.metrics.length)), 'metrics tracked')),
+    el('h3', {}, 'By theme'), ...(r.themes.length ? r.themes.map(([t, n]) => el('div', {class:'prow'}, el('span', {}, t), el('div', {class:'bar', style:'width:' + (100 * n / maxT) + '%'}), el('span', {}, n + (n > 1 ? ' wins' : ' win')))) : [el('div', {class:'note'}, 'No wins for ' + whoLabel + ' in this period.')]),
+    ...(winWho === '' && r.people.length > 1 ? [el('div', {class:'note'}, 'By person: ' + r.people.map(([p, n]) => (p || 'You') + ' ' + n).join(', '))] : []),
+    el('h3', {}, 'Metrics'), ...(r.metrics.length ? r.metrics.map(m => el('div', {class:'prow'}, el('span', {}, m.name), el('span', {}, m.from === m.to ? m.to : m.from + ' → ' + m.to), el('span', {class: m.change > 0 ? 'up' : m.change < 0 ? 'down' : 'note'}, m.change ? (m.change > 0 ? '+' : '') + Math.round(m.change * 100) / 100 : m.updates + (m.updates > 1 ? ' updates' : ' update')))) : [el('div', {class:'note'}, 'No metrics logged in this period.')]),
+    el('h3', {}, 'Every win'), ...(r.wins.length ? r.wins.map(e => linkRow(e, shortDate(e.createdAt) + (e.who ? ', ' + e.who : ''))) : [el('div', {class:'note'}, 'None yet. Claude offers to save wins as they come up.')]),
+    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri', onclick: () => { $('patDlg').close(); askNow(prompt); }}, 'Draft review write-up with Claude')));
 }
 const hourName = h => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour: 'numeric'});
 function renderPatterns() {
@@ -942,7 +1023,7 @@ function system() {
     (settings.catchExtra && settings.catchExtra.length ? 'The member also wants these saved when they come up: ' + settings.catchExtra.join(', ') + '. ' : '') +
     'Keep answers short and plain, in full sentences. No markdown headings.';
 }
-const REVIEW_PROMPT = 'Run my weekly review: what is overdue, what is due in the next 7 days, what I am waiting on and from whom, and any wins from the last week. Then offer to mark done, change the date or carry forward each item.';
+const REVIEW_PROMPT = 'Run my weekly review. Lead with what stood out this week: entries that may conflict with older ones (two active decisions, metrics or definitions on the same thing), what I changed, and subjects or people that came up much more or less than usual. Then what is overdue, due in the next 7 days, what I am waiting on and from whom, and wins and metrics worth keeping for reviews. Offer to mark done, change the date or carry forward each item, and which entry to keep for each conflict.';
 const STARTERS = [['What needs me this week?', 'What is overdue or due in the next 7 days?'], ['What am I waiting on?', 'What am I waiting on, from whom, and how long?'], ['Run my weekly review', REVIEW_PROMPT], ['Prep me for a 1:1', 'I have a 1:1 coming up. Ask me who with, then pull their person notes, open commitments both ways and recent decisions.']];
 function renderStarters() { $('starters').replaceChildren(...($('log').children.length ? [] : STARTERS.map(([l, q]) => el('button', {type:'button', class:'chip sm', onclick: () => askNow(q)}, l)))); }
 function askNow(q) { $('askIn').value = q; $('ask').requestSubmit(); }
