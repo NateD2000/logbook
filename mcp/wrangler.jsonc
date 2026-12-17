@@ -1,0 +1,16 @@
+// Deploy config for the Logbook site and connector. Secrets (set with `wrangler secret put`): NOTIFY_TO.
+{
+  "name": "logbook-mcp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [
+    { "pattern": "nateholmes.ai/logbook", "zone_name": "nateholmes.ai" },
+    { "pattern": "nateholmes.ai/logbook/*", "zone_name": "nateholmes.ai" },
+    { "pattern": "nateholmes.ai/.well-known/oauth-protected-resource/logbook*", "zone_name": "nateholmes.ai" },
+    { "pattern": "nateholmes.ai/.well-known/oauth-authorization-server/logbook*", "zone_name": "nateholmes.ai" }
+  ],
+  "triggers": { "crons": ["0 9 * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "logbook", "database_id": "d690b666-c04f-4c79-98be-6fcaa0872430" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "4b2cf88f313c421cb29ef42e65a6a5ed" }],
+  "send_email": [{ "name": "EMAIL" }]
+}

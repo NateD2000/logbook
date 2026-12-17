@@ -1,18 +1,21 @@
-# Logbook MCP (tester connector)
+# Logbook site and connector
 
-A Cloudflare Worker, `logbook-mcp`, on the same Cloudflare account and domain as the CSAi demo but separate from it: its own Worker, its own route (`nateholmes.ai/logbook/*`), its own KV and secrets. It shares no process, disk or keys with CSAi.
+Served at https://nateholmes.ai/logbook by one Cloudflare Worker, `logbook-mcp`. It's on the same Cloudflare account and domain as the CSAi demo, but shares no code, process, database or keys with it.
 
-Address for testers: `https://nateholmes.ai/logbook/<TESTER_KEY>/mcp`. Any other path answers 404.
+| Path | What |
+|---|---|
+| `/logbook` | Home page and request-access form |
+| `/logbook/setup` | Setup steps for approved testers |
+| `/logbook/privacy` | What's kept, where, for how long, and how it's checked |
+| `/logbook/it` | IT kit: summary for a Claude admin and a ready-to-send request email |
+| `/logbook/mcp` | The connector (MCP over HTTP, OAuth bearer token required) |
+| `/logbook/authorize`, `/token`, `/register` | OAuth 2.1 with PKCE S256 and dynamic registration (claude.ai and claude.com redirects only) |
+| `/logbook/admin` | Nate only: approve requests, read and delete reports |
 
-Tools:
-- `get_logbook_skill`: the skill text plus the template link, so a tester needs only this connector.
-- `send_feedback`: the tester's own words, shown first, emailed to Nate only with `confirm: true`.
-- `send_usage_report`: counts from fixed lists only. Unknown fields or values are refused. Counts of 1 or 2 show as "under 3".
+Code: `src/index.js` (routes, sign-in, storage), `src/tools.js` (fixed lists, privacy checks, tool list), `src/pages.js` (HTML). No dependencies.
+Data: Cloudflare D1 database `logbook` (`schema.sql`). The skill text is in KV key `skill`. What's kept is listed in [PRIVACY.md](../PRIVACY.md).
+Config: `wrangler.jsonc`. Secret `NOTIFY_TO` (Nate's address for notices and admin sign-in).
 
-Nothing is stored. A confirmed send goes to Nate by email (Cloudflare Email Service, from `logbook@notify.nateholmes.ai`) and is forgotten. The tester's Claude is told to keep the exact sent text in their Logbook under `meta/sentLog`.
+Test: `node mcp/test.mjs` (in-memory database; covers sign-in, PKCE, one-use codes and tokens, admin, every tool, refusals, the nightly sweep and escaping).
 
-Bindings: `EMAIL` (send_email), `KV` (namespace `logbook-mcp`, key `skill`), secrets `TESTER_KEY` and `NOTIFY_TO`.
-
-Update the skill: write `skill/SKILL.md` to KV key `skill`. No redeploy.
-Update the code: upload `worker.js` and `mcp.js` as modules, keeping bindings.
-Test: `node mcp/test.mjs`.
+Deploy: `npx wrangler deploy` from `mcp/`, then apply `schema.sql` to a new database. Update the skill by writing `skill/SKILL.md` to KV key `skill`.

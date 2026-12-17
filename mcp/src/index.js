@@ -1,0 +1,258 @@
+// Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
+import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
+import { page, home, setup, privacy, itkit, signin, adminPage, esc } from "./pages.js";
+
+const BASE = "/logbook";
+const ORIGIN = "https://nateholmes.ai";
+const ISSUER = ORIGIN + BASE;
+const RESOURCE = ISSUER + "/mcp";
+const RESOURCE_META = `${ORIGIN}/.well-known/oauth-protected-resource${BASE}/mcp`;
+const REDIRECT_HOSTS = ["claude.ai", "claude.com"];
+const CODE_TTL = 900, CODE_TRIES = 5, SENDS_PER_HOUR = 5, AUTH_CODE_TTL = 300;
+const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 12 * 3600, KEEP_DAYS = 365;
+
+const now = () => Math.floor(Date.now() / 1000);
+const rand = (n = 32) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
+const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'", "Referrer-Policy": "no-referrer", ...headers } });
+const cleanEmail = (e) => { const v = String(e || "").trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(v) ? v : ""; };
+const one = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first();
+const all = async (env, sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
+const run = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+
+async function mail(env, to, subject, text) {
+  await env.EMAIL.send({ to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook (Nate's demo)" }, subject, text });
+}
+
+// ---- emailed 6-digit codes (testers and admin) -------------------------------
+async function sendCode(env, email, purpose) {
+  const recent = await one(env, "SELECT COUNT(*) n FROM sends WHERE email=? AND at>?", email, now() - 3600);
+  if (recent.n >= SENDS_PER_HOUR) return false;
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  await run(env, "INSERT OR REPLACE INTO codes(key,hash,tries,expires) VALUES(?,?,0,?)", `${purpose}:${email}`, await sha(code), now() + CODE_TTL);
+  await run(env, "INSERT INTO sends(email,at) VALUES(?,?)", email, now());
+  await mail(env, email, `Your Logbook sign-in code: ${code}`, `Your code is ${code}. It works once, for 15 minutes.\n\nIf you didn't ask for it, ignore this email.`);
+  return true;
+}
+async function useCode(env, email, purpose, code) {
+  const key = `${purpose}:${email}`;
+  const row = await one(env, "SELECT * FROM codes WHERE key=?", key);
+  if (!row || row.expires < now() || row.tries >= CODE_TRIES) return false;
+  if (row.hash !== (await sha(String(code || "").trim()))) { await run(env, "UPDATE codes SET tries=tries+1 WHERE key=?", key); return false; }
+  await run(env, "DELETE FROM codes WHERE key=?", key);
+  return true;
+}
+
+// ---- OAuth 2.1 for the connector (PKCE S256, dynamic registration) -------------
+const redirectOk = (u) => { try { const x = new URL(u); return x.protocol === "https:" && REDIRECT_HOSTS.includes(x.hostname); } catch { return false; } };
+const serverMeta = () => ({ issuer: ISSUER, authorization_endpoint: ISSUER + "/authorize", token_endpoint: ISSUER + "/token", registration_endpoint: ISSUER + "/register",
+  response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
+
+async function register(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+  if (!uris.length || !uris.every(redirectOk)) return json({ error: "invalid_redirect_uri", error_description: "Only Claude may sign in here." }, 400);
+  const id = "lb-" + rand(16), name = String(body.client_name || "Claude").slice(0, 80);
+  await run(env, "INSERT INTO clients(id,uris,name) VALUES(?,?,?)", id, JSON.stringify(uris), name);
+  return json({ client_id: id, client_id_issued_at: now(), redirect_uris: uris, client_name: name, token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }, 201);
+}
+
+async function checkAuthorize(env, q) {
+  const c = await one(env, "SELECT * FROM clients WHERE id=?", q.get("client_id") || "");
+  if (!c || !JSON.parse(c.uris).includes(q.get("redirect_uri"))) return "This sign-in link isn't valid. Remove the connector and add it again.";
+  if (q.get("response_type") !== "code" || q.get("code_challenge_method") !== "S256" || !q.get("code_challenge")) return "This app didn't ask for a secure sign-in.";
+  return "";
+}
+
+async function authorize(request, env, url) {
+  const q = url.searchParams;
+  const bad = await checkAuthorize(env, q);
+  if (bad) return html(page("Sign in", `<p>${esc(bad)}</p>`), 400);
+  if (request.method !== "POST") return html(signin({ step: "email" }));
+  const f = await request.formData();
+  const email = cleanEmail(f.get("email"));
+  if (!email) return html(signin({ step: "email", error: "Enter a valid email." }));
+  const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
+  const approved = acct && acct.status === "approved";
+  if (f.get("step") === "email") {
+    if (approved && !(await sendCode(env, email, "signin"))) return html(signin({ step: "email", error: "Too many codes this hour. Try again later." }));
+    return html(signin({ step: "code", email }));  // same answer whether or not the address is approved
+  }
+  if (!approved || !(await useCode(env, email, "signin", f.get("code")))) return html(signin({ step: "code", email, error: "That code didn't work. Check it, or request a new one." }));
+  const code = rand();
+  await run(env, "INSERT INTO grants(hash,client_id,redirect_uri,challenge,alias,expires) VALUES(?,?,?,?,?,?)",
+    await sha(code), q.get("client_id"), q.get("redirect_uri"), q.get("code_challenge"), acct.alias, now() + AUTH_CODE_TTL);
+  const to = new URL(q.get("redirect_uri"));
+  to.searchParams.set("code", code);
+  if (q.get("state")) to.searchParams.set("state", q.get("state"));
+  to.searchParams.set("iss", ISSUER);
+  return Response.redirect(to.toString(), 302);
+}
+
+async function issue(env, alias, clientId) {
+  const access = rand(), refresh = rand();
+  await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(access), "access", alias, clientId, now() + ACCESS_TTL);
+  await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(refresh), "refresh", alias, clientId, now() + REFRESH_TTL);
+  return json({ access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh });
+}
+
+async function token(request, env) {
+  const f = await request.formData();
+  const gt = f.get("grant_type");
+  if (gt === "authorization_code") {
+    const h = await sha(f.get("code") || "");
+    const g = await one(env, "SELECT * FROM grants WHERE hash=?", h);
+    await run(env, "DELETE FROM grants WHERE hash=?", h); // one use only
+    if (!g || g.expires < now() || g.client_id !== f.get("client_id") || g.redirect_uri !== f.get("redirect_uri")) return json({ error: "invalid_grant" }, 400);
+    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.get("code_verifier") || "")));
+    if (challenge !== g.challenge) return json({ error: "invalid_grant", error_description: "PKCE check failed" }, 400);
+    return issue(env, g.alias, g.client_id);
+  }
+  if (gt === "refresh_token") {
+    const h = await sha(f.get("refresh_token") || "");
+    const t = await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='refresh'", h);
+    await run(env, "DELETE FROM tokens WHERE hash=?", h);
+    if (!t || t.expires < now() || t.client_id !== f.get("client_id") || !(await activeAlias(env, t.alias))) return json({ error: "invalid_grant" }, 400);
+    return issue(env, t.alias, t.client_id);
+  }
+  return json({ error: "unsupported_grant_type" }, 400);
+}
+
+const activeAlias = async (env, alias) => !!(await one(env, "SELECT 1 FROM accounts WHERE alias=? AND status='approved'", alias));
+
+// ---- the connector itself ---------------------------------------------------------
+async function mcp(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const t = auth.startsWith("Bearer ") ? await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='access'", await sha(auth.slice(7))) : null;
+  if (!t || t.expires < now() || !(await activeAlias(env, t.alias)))
+    return json({ error: "invalid_token" }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${RESOURCE_META}"` });
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  let m;
+  try { m = await request.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400); }
+  if (Array.isArray(m) || typeof m !== "object" || !m) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, 400);
+  if (m.id === undefined) return new Response(null, { status: 202 });
+  const ok = (result) => json({ jsonrpc: "2.0", id: m.id, result });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "logbook", version: "0.2.0" },
+    instructions: "Logbook (Nate's demo). Call get_logbook_skill first and follow it. The member's Logbook lives in their own Claude account; this connector never reads it. Feedback and usage reports go to Nate only after the member sees the exact text and chooses Send, and the member can see and delete them with show_my_data and delete_my_data. Private by design, not anonymous. Details: https://nateholmes.ai/logbook/privacy" });
+  if (m.method === "ping") return ok({});
+  if (m.method === "tools/list") return ok({ tools });
+  if (m.method !== "tools/call") return json({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+  try { return ok({ content: [{ type: "text", text: await callTool(m.params?.name, m.params?.arguments || {}, env, t.alias) }] }); }
+  catch (e) { return ok({ content: [{ type: "text", text: `Refused: ${e.message}. Nothing was sent or kept.` }], isError: true }); }
+}
+
+async function callTool(name, a, env, alias) {
+  if (name === "get_logbook_skill") return `${(await env.KV.get("skill")) || "Skill not loaded yet. Tell Nate."}\n\nLogbook template: ${TEMPLATE}`;
+  if (name === "show_my_data") {
+    const rows = await all(env, "SELECT id,kind,text,at FROM reports WHERE alias=? ORDER BY at", alias);
+    return rows.length ? rows.map((r) => `[${r.id}] ${r.kind}, ${new Date(r.at * 1000).toISOString().slice(0, 10)}\n${r.text}`).join("\n\n") : "Nothing is stored for you.";
+  }
+  if (name === "delete_my_data") {
+    if (a.all === true) { await run(env, "DELETE FROM reports WHERE alias=?", alias); return "Deleted everything you sent. Nothing from you is left on the server."; }
+    if (typeof a.id !== "string") throw new Error("pass id or all=true");
+    const r = await run(env, "DELETE FROM reports WHERE alias=? AND id=?", alias, a.id);
+    return r.meta.changes ? "Deleted." : "No item with that id is stored for you.";
+  }
+  const build = { send_feedback: feedbackText, send_usage_report: reportText }[name];
+  if (!build) throw new Error(`unknown tool ${name}`);
+  const msg = build(a || {});
+  if (a.confirm !== true) return `NOT SENT YET. ${SHOW_FIRST}\n\n---\n${msg.text}\n---`;
+  const id = rand(6);
+  await run(env, "INSERT INTO reports(id,alias,kind,text,free,at) VALUES(?,?,?,?,?,?)", id, alias, msg.kind, msg.text, msg.free || "", now());
+  await mail(env, env.NOTIFY_TO, `New Logbook ${msg.kind}`, `A tester sent ${msg.kind === "feedback" ? "feedback" : "a weekly usage report"}. Read it at ${ISSUER}/admin`);
+  return `Sent to Nate, exactly this (item ${id}):\n\n${msg.text}\n\nThe member can see it with show_my_data and delete it with delete_my_data at any time.`;
+}
+
+// ---- public pages and access requests ------------------------------------------------
+async function requestAccess(request, env) {
+  const f = await request.formData();
+  const email = cleanEmail(f.get("email"));
+  if (!email) return html(home({ error: "Enter a valid email." }), 400);
+  const existing = await one(env, "SELECT status FROM accounts WHERE email=?", email);
+  if (!existing) {
+    await run(env, "INSERT INTO accounts(email,alias,status,requested_at) VALUES(?,?,?,?)", email, "tester-" + rand(4).toLowerCase(), "pending", now());
+    await mail(env, env.NOTIFY_TO, "Logbook access request", `${email} asked for access to the Logbook demo.\n\nApprove or decline: ${ISSUER}/admin`);
+  }
+  return html(home({ done: true })); // same answer for new, pending and existing addresses
+}
+
+// ---- admin (Nate only) ----------------------------------------------------------------
+async function adminSession(request, env) {
+  const c = /(?:^|;\s*)lb_admin=([^;]+)/.exec(request.headers.get("Cookie") || "");
+  if (!c) return false;
+  const t = await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='admin'", await sha(c[1]));
+  return !!t && t.expires > now();
+}
+
+async function admin(request, env, url) {
+  const isPost = request.method === "POST";
+  if (isPost && request.headers.get("Origin") !== ORIGIN) return html(page("Admin", "<p>Refused.</p>"), 403);
+  const f = isPost ? await request.formData() : null;
+  if (!(await adminSession(request, env))) {
+    if (!isPost) return html(adminPage({ step: "email" }));
+    const email = cleanEmail(f.get("email"));
+    const isNate = email && email === env.NOTIFY_TO.toLowerCase();
+    if (f.get("step") === "email") { if (isNate) await sendCode(env, email, "admin"); return html(adminPage({ step: "code", email })); }
+    if (!isNate || !(await useCode(env, email, "admin", f.get("code")))) return html(adminPage({ step: "code", email, error: "That code didn't work." }));
+    const s = rand();
+    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "nate", "", now() + ADMIN_TTL);
+    return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}` } });
+  }
+  if (isPost) {
+    const email = cleanEmail(f.get("email")), act = f.get("action");
+    if (act === "approve" && email) {
+      await run(env, "UPDATE accounts SET status='approved', decided_at=? WHERE email=?", now(), email);
+      await mail(env, email, "You're in: Logbook demo", `Nate approved your access to the Logbook demo.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
+    } else if ((act === "decline" || act === "remove") && email) {
+      const a = await one(env, "SELECT alias FROM accounts WHERE email=?", email);
+      if (a) {
+        await run(env, "DELETE FROM reports WHERE alias=?", a.alias);
+        await run(env, "DELETE FROM tokens WHERE alias=?", a.alias);
+        await run(env, "DELETE FROM accounts WHERE email=?", email);
+      }
+    } else if (act === "delete_report") {
+      await run(env, "DELETE FROM reports WHERE id=?", String(f.get("id") || ""));
+    }
+    return new Response(null, { status: 303, headers: { Location: `${BASE}/admin` } });
+  }
+  const accounts = await all(env, "SELECT email,alias,status,requested_at FROM accounts ORDER BY requested_at DESC");
+  const reports = await all(env, "SELECT id,alias,kind,text,at FROM reports ORDER BY at DESC LIMIT 200");
+  return html(adminPage({ step: "in", accounts, reports }));
+}
+
+// ---- nightly clean-up: re-check stored free text with today's rules, drop expired records --
+export async function sweep(env) {
+  const rows = await all(env, "SELECT id,free FROM reports WHERE free<>''");
+  for (const r of rows) if (privacyIssues(r.free).length) await run(env, "DELETE FROM reports WHERE id=?", r.id);
+  await run(env, "DELETE FROM reports WHERE at<?", now() - KEEP_DAYS * 86400);
+  await run(env, "DELETE FROM tokens WHERE expires<?", now());
+  await run(env, "DELETE FROM grants WHERE expires<?", now());
+  await run(env, "DELETE FROM codes WHERE expires<?", now());
+  await run(env, "DELETE FROM sends WHERE at<?", now() - 86400);
+}
+
+export async function route(request, env) {
+  const url = new URL(request.url);
+  const p = url.pathname.replace(/\/$/, "") || "/";
+  if (p === `/.well-known/oauth-protected-resource${BASE}/mcp`) return json({ resource: RESOURCE, authorization_servers: [ISSUER], bearer_methods_supported: ["header"], resource_name: "Logbook" });
+  if (p === `/.well-known/oauth-authorization-server${BASE}`) return json(serverMeta());
+  if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : html(home({}));
+  if (p === `${BASE}/setup`) return html(setup());
+  if (p === `${BASE}/privacy`) return html(privacy());
+  if (p === `${BASE}/it`) return html(itkit());
+  if (p === `${BASE}/mcp`) return mcp(request, env);
+  if (p === `${BASE}/register` && request.method === "POST") return register(request, env);
+  if (p === `${BASE}/authorize`) return authorize(request, env, url);
+  if (p === `${BASE}/token` && request.method === "POST") return token(request, env);
+  if (p === `${BASE}/admin`) return admin(request, env, url);
+  return html(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
+}
+
+export default {
+  fetch: (request, env) => route(request, env),
+  scheduled: (_event, env, ctx) => ctx.waitUntil(sweep(env)),
+};

@@ -1,0 +1,121 @@
+// HTML for nateholmes.ai/logbook. Every value from outside goes through esc().
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const SOURCE = "https://github.com/NateD2000/logbook";
+const CONNECTOR = "https://nateholmes.ai/logbook/mcp";
+
+export const page = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · Logbook</title><style>
+:root{--bg:#0d1b2a;--card:#14263a;--tx:#e8edf2;--mut:#9fb0c2;--ac:#d4a84b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;margin:0 0 6px}h2{font-size:20px;margin:28px 0 8px;color:var(--ac)}
+a{color:var(--ac)}nav{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;font-size:14px}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--tx)}
+.card{background:var(--card);border-radius:12px;padding:18px 20px;margin:14px 0}.mut{color:var(--mut);font-size:14px}
+input,button,textarea{font:inherit;border-radius:8px;border:1px solid #2c4560;padding:10px 12px}input,textarea{background:#0b1622;color:var(--tx);width:100%}
+button,.btn{background:var(--ac);color:#111;border:0;font-weight:600;cursor:pointer;display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none}
+button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}form.row{display:flex;gap:8px;flex-wrap:wrap}form.row input{flex:1;min-width:200px}
+.err{color:#ff9b8a}code{background:#0b1622;padding:2px 6px;border-radius:6px;word-break:break-all}table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
+</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="${SOURCE}">Source code</a></nav>
+${body}<p class="mut" style="margin-top:40px">An unofficial demo by Nate Holmes. Not a product of Anthropic. Open source under GPL-3.0.</p></main></body></html>`;
+
+export const home = ({ error, done }) => page("Logbook", `
+<h1>Logbook</h1><p>A running record of your commitments, decisions, deadlines and wins, kept inside your own Claude account. Claude offers to save things as they come up in any chat, reminds you of what applies before you plan or decide, and runs a short weekly review.</p>
+<div class="card"><b>Your Logbook stays yours.</b> It lives in your Claude account. This site and Nate can't read it. The connector only hands Claude the instructions and the blank template. <a href="/logbook/privacy">What's kept, exactly</a></div>
+<h2>Request access</h2>${done ? `<div class="card">Thanks. If your address is approved, you'll get an email with setup steps.</div>` : `
+<p class="mut">It's a small test. Nate approves each tester.</p>
+<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button></form>
+${error ? `<p class="err">${esc(error)}</p>` : ""}
+<p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`);
+
+export const setup = () => page("Set up", `
+<h1>Set up your Logbook</h1><p>About five minutes. You need an approved email address.</p>
+<h2>1. Add the connector</h2>
+<div class="card"><b>Claude Pro or Max:</b> open <a href="https://claude.ai/customize/connectors">claude.ai, Connectors</a>, select <b>+ Add</b>, then <b>Add custom connector</b>. Paste <code>${CONNECTOR}</code>, then <b>Continue</b> and <b>Add</b>.<br><br>
+<b>Claude Team or Enterprise:</b> an Owner adds it once under <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>. Then you find it under Connectors and select <b>Connect</b>. <a href="/logbook/it">Send your admin the IT kit.</a></div>
+<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Enter your email, then the 6-digit code we email you. No password.</p>
+<h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
+<h2>Feedback and your data</h2><p>Say <b>"send Nate feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
+
+const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
+<tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or Nate remove your access</td></tr>
+<tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
+<tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
+<tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So Nate can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
+
+export const privacy = () => page("Privacy", `
+<h1>What's collected, where, and how it's protected</h1>
+<p>Private by design, not anonymous. Nate knows who his testers are.</p>
+<h2>Never collected</h2><div class="card">Your Logbook entries, your chats, names of people, companies or projects, tags, files, anything marked Private. Your Logbook is a Claude artifact in your own account. This connector has no way to read it, and no tool that asks for it.</div>
+<h2>Kept on this server</h2>${KEPT}
+<p class="mut">Stored in a Cloudflare D1 database on Nate's Cloudflare account. Served over HTTPS only. No ads, no analytics, no tracking cookies. The only cookie is Nate's own admin sign-in.</p>
+<h2>Checks on everything you send</h2><ol>
+<li><b>Fixed lists.</b> Usage reports are counts from fixed lists: entry kinds, features used, and generic topics (Hiring, Budget, Operations and so on). The server refuses any other field or value. Counts of 1 or 2 show as "under 3".</li>
+<li><b>Free text is checked twice.</b> Claude removes names, numbers and confidential matters before showing you the text. Then the server refuses text with an email address, web address, phone or long number, money amount, a sensitive word (such as merger, salary or lawsuit) or a capitalized name. Refused text is never stored.</li>
+<li><b>You see it first.</b> Nothing is sent until you've read the exact text and said Send.</li>
+<li><b>Nightly re-check.</b> Each night, stored text is checked again with the current rules, and anything that fails is deleted.</li></ol>
+<h2>Who can see it</h2><p>Only Nate, after signing in with a code sent to his email. Nate gets an email when a report arrives, with no contents. Emails go out through Cloudflare's email service.</p>
+<h2>Your controls</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. If your access is removed, everything you sent is deleted with it.</p>
+<h2>Check it yourself</h2><p>All the code is open source under GPL-3.0: <a href="${SOURCE}">${SOURCE}</a>. The server code is in <code>mcp/src</code>. The checks are in <code>tools.js</code>.</p>`);
+
+const IT_EMAIL = `Hi,
+
+I'd like to try Logbook, a free open-source tool that helps Claude keep track of my commitments, decisions and deadlines. Could you review it and, if it's OK, add its connector for me?
+
+What it is: a Claude artifact that lives in my own Claude account, plus a remote MCP connector that gives Claude the setup instructions and a blank template. The connector cannot read my Logbook or my chats.
+
+Connector URL: ${CONNECTOR}
+Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by emailed one-time code.
+Data it keeps: my email address, and only the feedback or usage counts I choose to send, after I've read the exact text. No company data. Details: https://nateholmes.ai/logbook/privacy
+Admin guide: https://nateholmes.ai/logbook/it
+Source code (GPL-3.0): ${SOURCE}
+
+To add it on Team or Enterprise: Organization settings, Connectors, Add, Custom, Web, then paste the URL.
+
+Thanks!`;
+
+export const itkit = () => page("For IT", `
+<h1>IT kit</h1><p>Everything a Claude admin or security reviewer needs to approve the Logbook.</p>
+<div class="card"><a class="btn" href="mailto:?subject=${encodeURIComponent("Request: add the Logbook connector to Claude")}&body=${encodeURIComponent(IT_EMAIL)}">Draft the email to my Claude admin</a>
+<p class="mut">Opens your email app with the request below filled in. Add your admin's address and send.</p><pre>${esc(IT_EMAIL)}</pre></div>
+<h2>Summary</h2><table>
+<tr><td>What it is</td><td>A Claude artifact in the user's own account, plus a remote MCP connector that delivers the instructions (skill) and the template link</td></tr>
+<tr><td>Connector URL</td><td><code>${CONNECTOR}</code></td></tr>
+<tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on Nate Holmes's Cloudflare account. HTTPS on port 443</td></tr>
+<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
+<tr><td>Access</td><td>Only addresses Nate approves. Removing a user deletes their tokens and everything they sent</td></tr>
+<tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
+<tr><td>Data kept</td><td>See the table below</td></tr>
+<tr><td>Outbound data</td><td>Only feedback and usage counts the user reviewed and approved, checked by the server for names, numbers, money, addresses and sensitive words</td></tr>
+<tr><td>Source</td><td><a href="${SOURCE}">${SOURCE}</a>, GPL-3.0</td></tr></table>
+<h2>Data kept</h2>${KEPT}
+<h2>Adding it</h2><p><b>Team and Enterprise:</b> an Owner (or, on Enterprise, a custom role with access to manage connectors) opens <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>, selects Add, Custom, Web, pastes the URL, then Continue and Add. Members then connect it themselves from their Connectors page.</p>
+<p><b>Pro and Max:</b> the user adds it under <a href="https://claude.ai/customize/connectors">Connectors</a>, <b>+ Add</b>, <b>Add custom connector</b>.</p>
+<p class="mut">Claude connects to remote connectors from Anthropic's cloud, not from the user's device. Anthropic documents this in <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Get started with custom connectors</a>.</p>
+<h2>Questions</h2><p>Ask Nate, or read the code. <a href="/logbook/privacy">Privacy details</a></p>`);
+
+export function signin({ step, email = "", error = "" }) {
+  const body = step === "email"
+    ? `<p>Enter the email Nate approved. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
+       <input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="you@example.com"><p><button>Send code</button></p></form>
+       <p class="mut">Not approved yet? <a href="/logbook">Request access</a>.</p>`
+    : `<p>If <b>${esc(email)}</b> is approved, a code is on its way. It works once, for 15 minutes.</p><form method="post"><input type="hidden" name="step" value="code">
+       <input type="hidden" name="email" value="${esc(email)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required aria-label="6-digit code" placeholder="123456">
+       <p><button>Sign in</button></p></form>`;
+  return page("Sign in", `<h1>Sign in to Logbook</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${body}`);
+}
+
+export function adminPage({ step, email = "", error = "", accounts = [], reports = [] }) {
+  if (step !== "in") return page("Admin", `<h1>Admin</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${step === "email"
+    ? `<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required aria-label="Email"><p><button>Send code</button></p></form>`
+    : `<p>If that's the admin address, a code is on its way.</p><form method="post"><input type="hidden" name="step" value="code"><input type="hidden" name="email" value="${esc(email)}">
+       <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code"><p><button>Sign in</button></p></form>`}`);
+  const btn = (e, action, label, ghost) => `<form method="post" style="display:inline"><input type="hidden" name="email" value="${esc(e)}"><input type="hidden" name="action" value="${action}"><button${ghost ? ' class="ghost"' : ""}>${label}</button></form>`;
+  const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const rows = accounts.map((a) => `<tr><td>${esc(a.email)}</td><td>${esc(a.alias)}</td><td>${esc(a.status)}</td><td>${day(a.requested_at)}</td><td>${
+    a.status === "pending" ? btn(a.email, "approve", "Approve") + " " + btn(a.email, "decline", "Decline", true) : btn(a.email, "remove", "Remove and delete data", true)}</td></tr>`).join("");
+  const reps = reports.map((r) => `<div class="card"><div class="mut">${esc(r.alias)} · ${esc(r.kind)} · ${day(r.at)}</div><pre>${esc(r.text)}</pre>
+    <form method="post"><input type="hidden" name="action" value="delete_report"><input type="hidden" name="id" value="${esc(r.id)}"><button class="ghost">Delete</button></form></div>`).join("");
+  return page("Admin", `<h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
+  <h2>Feedback and reports</h2>${reps || "<p>Nothing yet.</p>"}`);
+}
