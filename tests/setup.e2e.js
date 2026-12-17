@@ -1,6 +1,6 @@
 // End-to-end: custom color scheme, Team Logbook link, Send to Team, custom date range. Run: node tests/setup.e2e.js
 const {chromium} = require('playwright'), path = require('path'), a = require('assert');
-const APP = 'file://' + path.join(__dirname, '..', 'app', 'index.html');
+const APP = 'file://' + path.join(__dirname, '..', process.env.LOGBOOK_DIST ? 'dist' : 'app', 'index.html');
 const E = (n, type, title, tags, x = {}) => ({id: 'LB-' + String(n).padStart(4, '0'), type, title, tags, status: 'active', createdAt: '2026-0' + (n % 9 + 1) + '-10T15:00:00Z', ...x});
 const ENTRIES = [E(1, 'win', 'Closed the vendor deal', ['vendors']), E(2, 'win', 'Shipped the board pre-read', ['board']), E(3, 'decision', 'Comp bands frozen', ['Pay']), E(4, 'win', 'Offsite under budget', ['offsite'])];
 function mock({entries, me}) {

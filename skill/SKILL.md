@@ -19,7 +19,9 @@ their preferences. Ask one question at a time. Give choices as numbered options.
    - Recommend (2) for a Chief of Staff.
    - If they already have a personal Logbook, skip to step 3.
 2. **Create the personal Logbook.**
-   - Copy the page from the [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu) (or the member's existing Logbook) with the artifact tools: read it, then publish it as a new artifact. Title it "Logbook".
+   - Copy the page from the [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu). Its `index.html` is a small shell; the app is in `app.css` and `app.js`.
+     - Read the template's `index.html` and publish it as a new artifact titled "Logbook", with `<title>` changed to match.
+     - Then `copy_file` `app.css` and `app.js` from the template into it, in one call. They copy on the server, so never paste the app's code yourself.
    - Declare `db` rules: `entries`, `meta`, `shared`, `team`, `count`, `requests` all read admin, write admin; `shared/{self}` read view, write admin.
    - Declare `user` with the profile scope.
    - Write `meta/settings` with the defaults. `weeklyReview` is true.
@@ -30,7 +32,7 @@ their preferences. Ask one question at a time. Give choices as numbered options.
    - **What to contribute automatically:** offer the kinds with defaults ticked (decisions, deadlines, commitments, metrics, definitions, wins). Then subjects (tags), Shareable only. Say plainly that Private subjects (HR, Legal, Health, Pay and any they added) are never copied.
    - Then show a one-line summary and ask "Set it up?"
 4. **Create the Team Logbook, only after a yes.**
-   - Copy the same page, titled "<name> Team Logbook".
+   - Copy the template the same way (shell, then `copy_file` `app.css` and `app.js`), titled "<name> Team Logbook".
    - Declare `db` rules:
      - `entries`: read view, write interact.
      - `count`: read view, write interact.
