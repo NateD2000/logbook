@@ -193,7 +193,7 @@ async function addRequest(env, email) {
   }
 }
 
-// ---- Continue with Google / Microsoft (see sso.js) -------------------------------------
+// ---- Continue with Google / Microsoft / Claude (see sso.js) -------------------------------------
 const SSO_TTL = 600, SSO_PURPOSES = ["admin", "request", "signin"];
 
 async function ssoStart(env, url) {
@@ -205,14 +205,17 @@ async function ssoStart(env, url) {
   const state = rand(), nonce = rand(), browser = rand();
   await run(env, "INSERT INTO sso(state,nonce,browser,provider,purpose,ctx,expires) VALUES(?,?,?,?,?,?,?)", await sha(state), await sha(nonce), await sha(browser), provider, purpose, ctx, now() + SSO_TTL);
   const to = new URL(p.auth);
-  for (const [k, v] of Object.entries({ client_id: env[p.env], redirect_uri: ISSUER + "/sso/callback", response_type: "id_token", response_mode: "form_post", scope: "openid email", state, nonce, prompt: "select_account" })) to.searchParams.set(k, v);
+  // Code flow: the browser cookie doubles as the PKCE verifier, so nothing more is stored.
+  const params = p.token ? { response_type: "code", code_challenge: b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(browser))), code_challenge_method: "S256" }
+    : { response_type: "id_token", response_mode: "form_post", prompt: "select_account" };
+  for (const [k, v] of Object.entries({ client_id: env[p.env], redirect_uri: ISSUER + "/sso/callback", scope: "openid email", state, nonce, ...params })) to.searchParams.set(k, v);
   // SameSite=None: the provider posts back cross-site, and this cookie proves it's the same browser.
   return new Response(null, { status: 302, headers: { Location: to.toString(), "Set-Cookie": `lb_sso=${browser}; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=${SSO_TTL}` } });
 }
 
 async function ssoCallback(request, env) {
   const fail = (msg) => html(page("Sign in", `<p>${esc(msg)}</p><p><a href="${BASE}">Logbook home</a></p>`), 400);
-  const f = await request.formData();
+  const f = request.method === "POST" ? await request.formData() : new URL(request.url).searchParams;
   const h = await sha(String(f.get("state") || ""));
   const row = await one(env, "SELECT * FROM sso WHERE state=?", h);
   await run(env, "DELETE FROM sso WHERE state=?", h); // one use only
@@ -222,7 +225,17 @@ async function ssoCallback(request, env) {
   if (f.get("error")) return fail("Sign-in was cancelled.");
   const p = PROVIDERS[row.provider];
   let claims;
-  try { claims = await verifyIdToken(f.get("id_token"), row.provider, env[p.env], env.FETCH || fetch); } catch { return fail("We couldn't verify that sign-in. Start again."); }
+  const fetcher = env.FETCH || fetch;
+  try {
+    let idToken = f.get("id_token");
+    if (p.token) { // code flow: check the issuer, then trade the code for the id_token
+      if (request.method !== "GET" || f.get("iss") !== p.issuer) throw new Error("wrong flow");
+      const res = await fetcher(p.token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grant_type: "authorization_code", code: f.get("code"), code_verifier: c[1], redirect_uri: ISSUER + "/sso/callback", client_id: env[p.env], client_secret: env[p.secret] }) });
+      if (!res.ok) throw new Error("token exchange failed");
+      idToken = (await res.json()).id_token;
+    } else if (request.method !== "POST") throw new Error("wrong flow");
+    claims = await verifyIdToken(idToken, row.provider, env[p.env], fetcher);
+  } catch { return fail("We couldn't verify that sign-in. Start again."); }
   if (!claims.nonce || (await sha(claims.nonce)) !== row.nonce) return fail("We couldn't verify that sign-in. Start again.");
   const email = cleanEmail(p.email(claims));
   if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email code instead.`);
@@ -343,7 +356,7 @@ export async function route(request, env) {
   if (p === `${BASE}/admin`) return admin(request, env, url);
   if (p === `${BASE}/approve`) return approveLink(request, env, url);
   if (p === `${BASE}/sso/start`) return ssoStart(env, url);
-  if (p === `${BASE}/sso/callback` && request.method === "POST") return ssoCallback(request, env);
+  if (p === `${BASE}/sso/callback`) return ssoCallback(request, env);
   return html(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
 }
 

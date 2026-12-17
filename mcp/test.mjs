@@ -225,4 +225,39 @@ s = await start("microsoft", "signin", { q });
 assert.equal((await cb(s, await jwt(ms(s, { email: "vic@example.com" })))).status, 403, "pending address can't sign in");
 assert.equal((await req("/logbook/sso/start?" + form({ provider: "google", purpose: "signin", q: "client_id=nope" }))).status, 400);
 
+// connector sign-in with Claude: code flow, PKCE, ES256, client secret sent to the token endpoint
+const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const epub = { ...(await crypto.subtle.exportKey("jwk", ek.publicKey)), kid: "e1" };
+const ejwt = async (claims) => { const hp = b64u(JSON.stringify({ alg: "ES256", kid: "e1" })) + "." + b64u(JSON.stringify(claims));
+  return hp + "." + b64u(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, new TextEncoder().encode(hp)))); };
+env.CLAUDE_CLIENT_ID = "cid";
+assert.doesNotMatch(await (await req("/logbook")).text(), /Continue with Claude/, "Claude hidden until its secret is set");
+env.CLAUDE_CLIENT_SECRET = "csecret";
+assert.match(await (await req("/logbook")).text(), /Continue with Claude/);
+let sent, idt;
+env.FETCH = async (url, init) => {
+  if (url === "https://auth.claude.com/v1/oauth/token") { sent = JSON.parse(init.body); return new Response(JSON.stringify({ id_token: idt, access_token: "a" })); }
+  return new Response(JSON.stringify({ keys: url.includes("anthropic") ? [epub] : [pub] }));
+};
+const cl = (s, more = {}) => ({ iss: "https://identity.anthropic.com/users", aud: "cid", sub: "p1", exp: nowS + 600, iat: nowS, nonce: s.nonce, email: "uma@example.com", email_verified: true, ...more });
+const ccb = (s, extra = {}) => req("/logbook/sso/callback?" + form({ code: "c1", state: s.state, iss: "https://identity.anthropic.com/users", ...extra }), { headers: { Cookie: s.cookie } });
+s = await start("claude", "signin", { q });
+assert.equal(s.loc.origin + s.loc.pathname, "https://auth.claude.com/oauth/authorize");
+assert.equal(s.loc.searchParams.get("response_type"), "code");
+assert.equal(s.loc.searchParams.get("code_challenge"), Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.cookie.split("=")[1]))).toString("base64url"));
+idt = await ejwt(cl(s));
+r = await ccb(s);
+assert.equal(r.status, 302);
+assert.match(r.headers.get("Location"), /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?code=/);
+assert.deepEqual([sent.client_secret, sent.code, sent.code_verifier, sent.grant_type], ["csecret", "c1", s.cookie.split("=")[1], "authorization_code"]);
+s = await start("claude", "signin", { q }); idt = await ejwt(cl(s));
+assert.equal((await ccb(s, { iss: "https://evil.example" })).status, 400, "callback iss must be Claude's");
+s = await start("claude", "signin", { q }); idt = await ejwt(cl(s, { email_verified: undefined }));
+assert.equal((await ccb(s)).status, 400, "absent email_verified is unverified");
+s = await start("claude", "signin", { q }); idt = await jwt(cl(s));
+assert.equal((await ccb(s)).status, 400, "RS256 refused where ES256 is expected");
+s = await start("claude", "admin"); idt = await ejwt(cl(s, { email: "admin@example.com" }));
+r = await ccb(s);
+assert.equal(r.status, 200, "admin can sign in with Claude");
+
 console.log("logbook site and connector: all checks pass");
