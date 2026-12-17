@@ -64,6 +64,11 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .note{font-size:13px;color:var(--mu)}
 .status{font-size:13px;color:var(--mu);min-height:20px}
+.heat{display:grid;grid-template-columns:7.5em repeat(24,minmax(0,1fr));gap:2px;font-size:11px;color:var(--mu)}
+.heat i{display:block;aspect-ratio:1;border-radius:3px;background:var(--ac)}
+.heat span{white-space:nowrap;overflow:hidden}
+.bar{height:10px;border-radius:5px;background:var(--ac)}
+.prow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
 .hist{border-left:2px solid var(--ln);padding-left:12px;display:flex;flex-direction:column;gap:8px}
 @media(prefers-reduced-motion:no-preference){.msg,.card{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
@@ -76,6 +81,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
   </div>
   <div class="row">
     <button class="btn pri" id="newBtn" type="button">New entry</button>
+    <button class="btn" id="patBtn" type="button">Patterns</button>
     <button class="btn" id="setBtn" type="button">Settings</button>
   </div>
 </header>
@@ -141,6 +147,14 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
   </div>
 </dialog>
 
+<dialog id="patDlg" aria-labelledby="patTitle">
+  <div class="dlg">
+    <h2 id="patTitle">Patterns</h2>
+    <div class="note">From when you saved each entry, in your time zone. Superseded entries are left out.</div>
+    <div id="patBody"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="patClose">Done</button></div>
+  </div>
+</dialog>
 <dialog id="setDlg" aria-labelledby="setTitle">
   <div class="dlg">
     <h2 id="setTitle">Settings</h2>
@@ -308,7 +322,7 @@ function openView(id) {
 }
 $('viewClose').addEventListener('click', () => { viewing = null; $('viewDlg').close(); });
 $('viewDone').addEventListener('click', async () => {
-  try { await db.doc('entries/' + viewing).update({status: 'done', reviewedAt: new Date().toISOString()}); $('viewDlg').close(); flash('Marked ' + viewing + ' done'); viewing = null; }
+  try { await db.doc('entries/' + viewing).update({status: 'done', doneAt: new Date().toISOString(), reviewedAt: new Date().toISOString()}); $('viewDlg').close(); flash('Marked done'); viewing = null; }
   catch (err) { $('viewStatus').textContent = 'Not changed: ' + (err.message || err); }
 });
 $('viewChange').addEventListener('click', () => { const e = entries.find(x => x.id === viewing); openEntry(e, viewing); });
@@ -340,12 +354,53 @@ $('sOther').addEventListener('keydown', ev => {
   ev.target.value = '';
 });
 $('sWeekly').addEventListener('change', ev => { settings = {...settings, weeklyReview: ev.target.checked}; saveSettings(); });
+// PATTERNS-START
+// Pure: turns entries into the three Patterns views. now is a Date; hours are local.
+function patterns(list, now) {
+  const live = list.filter(e => e.status !== 'superseded' && e.createdAt);
+  const day = 864e5, t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const rhythm = {};
+  for (const e of live) { const h = new Date(e.createdAt).getHours(); (rhythm[e.type] ||= Array(24).fill(0))[h]++; }
+  const peaks = Object.entries(rhythm).filter(([, a]) => a.reduce((x, y) => x + y) >= 3).map(([type, a]) => ({type, hour: a.indexOf(Math.max(...a))}));
+  const due = d => new Date(d + 'T00:00').getTime();
+  const com = live.filter(e => e.type === 'commitment');
+  const pastDue = com.filter(e => e.due && due(e.due) < t0);
+  const late = pastDue.filter(e => e.status === 'active');
+  const onTime = com.filter(e => e.status === 'done' && e.due && e.doneAt && new Date(e.doneAt).getTime() < due(e.due) + day).length;
+  const lateBy = {};
+  for (const e of late) { const k = e.who || 'No one named'; lateBy[k] = (lateBy[k] || 0) + 1; }
+  const waits = {};
+  for (const e of live.filter(e => e.type === 'waiting' && e.status === 'active')) { const k = e.who || 'No one named'; (waits[k] ||= []).push(Math.max(0, Math.round((t0 - new Date(e.createdAt).getTime()) / day))); }
+  const waiting = Object.entries(waits).map(([who, d]) => ({who, count: d.length, oldest: Math.max(...d), avg: Math.round(d.reduce((x, y) => x + y) / d.length)})).sort((a, b) => b.oldest - a.oldest);
+  return {total: live.length, rhythm, peaks, follow: {total: com.length, done: com.filter(e => e.status === 'done').length, onTime, late: late.length, lateBy: Object.entries(lateBy).sort((a, b) => b[1] - a[1])}, waiting};
+}
+// PATTERNS-END
+const hourName = h => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour: 'numeric'});
+function renderPatterns() {
+  const p = patterns(entries, new Date());
+  if (p.total < 5) { $('patBody').replaceChildren(el('div', {class:'empty'}, 'Patterns show up after about five entries.')); return; }
+  const max = Math.max(1, ...Object.values(p.rhythm).flat());
+  const heat = el('div', {class:'heat', role:'img', 'aria-label':'Entries saved by hour of day and type'},
+    el('span'), ...[0, 6, 12, 18].map(h => el('span', {style: 'grid-column:span 6'}, hourName(h))),
+    ...Object.entries(p.rhythm).flatMap(([t, a]) => [el('span', {}, TYPES[t] || t), ...a.map((n, h) => el('i', {title: (TYPES[t] || t) + ', ' + hourName(h) + ': ' + n, style: 'opacity:' + (n ? .2 + .8 * n / max : .06)}))]));
+  const f = p.follow, wmax = Math.max(1, ...p.waiting.map(w => w.oldest));
+  $('patBody').replaceChildren(
+    el('h3', {}, 'Rhythm'), heat,
+    el('div', {class:'note'}, p.peaks.length ? 'Peaks: ' + p.peaks.map(x => (TYPES[x.type] || x.type) + ' around ' + hourName(x.hour)).join(', ') + '.' : 'Not enough entries per type for peaks yet.'),
+    el('h3', {}, 'Follow-through'),
+    el('div', {}, f.total ? f.done + ' of ' + f.total + ' commitments done' + (f.onTime ? ', ' + f.onTime + ' on time' : '') + '. ' + (f.late ? f.late + ' past due and still open.' : 'None past due.') : 'No commitments yet.'),
+    ...f.lateBy.map(([who, n]) => el('div', {class:'prow'}, el('span', {}, who), el('div', {class:'bar', style:'width:' + (100 * n / f.late) + '%'}), el('span', {}, n + ' late'))),
+    el('h3', {}, 'Waiting on'),
+    p.waiting.length ? el('div', {}, ...p.waiting.map(w => el('div', {class:'prow'}, el('span', {}, w.who), el('div', {class:'bar', style:'width:' + (100 * w.oldest / wmax) + '%'}), el('span', {}, (w.count > 1 ? w.count + ' items, oldest ' : '') + w.oldest + ' days')))) : el('div', {class:'note'}, 'Nothing waiting on others.'));
+}
+$('patBtn').addEventListener('click', () => { renderPatterns(); $('patDlg').showModal(); });
+$('patClose').addEventListener('click', () => $('patDlg').close());
 $('setBtn').addEventListener('click', () => { $('setStatus').textContent = ''; renderSettings(); $('setDlg').showModal(); });
 $('setClose').addEventListener('click', () => $('setDlg').close());
 
 // ---------- export ----------
 const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const FIELDS = ['id','type','title','detail','who','due','status','supersedes','supersededBy','source','sourceUrl','surface','createdAt','reviewedAt'];
+const FIELDS = ['id','type','title','detail','who','due','status','supersedes','supersededBy','source','sourceUrl','surface','doneAt','createdAt','reviewedAt'];
 function exportText(kind) {
   const all = [...entries].sort((a, b) => a.id.localeCompare(b.id));
   if (kind === 'json') return JSON.stringify(all, null, 2);
