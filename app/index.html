@@ -65,6 +65,13 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .zone.priv{background:var(--sf2)}.zone.over{border-color:var(--ac);border-style:solid}
 .zh{font-size:13px;font-weight:600}
 .chip[draggable=true]{cursor:grab}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.box{border:1px solid var(--ln);border-radius:var(--r);padding:12px 14px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.box ul{margin:0;padding-left:18px}
+.person{border:1px solid var(--ln);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:8px}
+.hits{display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:8px;overflow:hidden}.hits:empty{display:none}
+.banner{background:var(--so);color:var(--st);border-radius:var(--r);padding:12px 16px;font-size:14px}
+.chip.warn{border-color:#C2410C;color:#C2410C}
 .item .t{font-size:15px}
 .item.old .t{color:var(--mu);text-decoration:line-through}
 .item.done .t{color:var(--mu)}
@@ -121,6 +128,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 
 <main>
   <section class="panel" aria-label="Entries">
+    <div class="banner" id="sharedBanner" hidden></div>
     <label for="q">Search
       <input type="search" id="q" placeholder="What did I promise Dana?" autocomplete="off">
     </label>
@@ -283,6 +291,26 @@ function migrate(st) {
   return {...st, restricted: [...DEFAULTS.restricted], restrictedOff: (st.neverOff || []).filter(x => def.includes(x.toLowerCase())), neverSave: (st.neverSave || []).filter(x => !def.includes(x.toLowerCase())), neverOff: []};
 }
 // RESTRICT-END
+// SHARE-START
+// A person sees an entry only if: it is not replaced, it carries none of the owner's private tags they were not given,
+// and it matches one of their subjects (or they get all shareable entries).
+function sharesWith(e, g, privateTags) {
+  if (!e || e.status === 'superseded') return false;
+  const lc = a => (a || []).map(x => String(x).toLowerCase());
+  const tags = lc(e.tags), mine = lc(g.tags), priv = lc(privateTags);
+  if (tags.some(t => priv.includes(t) && !mine.includes(t))) return false;
+  return (!!g.open && !tags.some(t => priv.includes(t))) || tags.some(t => mine.includes(t));
+}
+const okUid = id => /^[A-Za-z0-9_-]{1,80}$/.test(String(id || ''));
+function sharePlan(list, people, privateTags) {
+  const out = {};
+  for (const [uid, g] of Object.entries(people || {})) if (okUid(uid)) out[uid] = list.filter(e => okUid(e.id) && sharesWith(e, g, privateTags));
+  return out;
+}
+const COPY = ['id', 'type', 'title', 'detail', 'who', 'due', 'status', 'tags', 'source', 'sourceUrl', 'createdAt', 'doneAt'];
+const copyOf = e => Object.fromEntries(COPY.filter(k => e[k] !== undefined && e[k] !== '').map(k => [k, e[k]]));
+const stable = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+// SHARE-END
 function visible() {
   const q = $('q').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
@@ -473,6 +501,89 @@ function addOnEnter(id, key) {
 addOnEnter('sOther', 'restricted'); addOnEnter('sHardIn', 'neverSave'); addOnEnter('sExtraIn', 'catchExtra');
 $('sWeekly').addEventListener('change', ev => { settings = {...settings, weeklyReview: ev.target.checked}; saveSettings(); });
 $('sReviewNow').addEventListener('click', () => { $('setDlg').close(); askNow(REVIEW_PROMPT); });
+// ---------- sharing ----------
+let settingsLoaded = false, user = null, grants = {people: {}, revoke: []}, grantsVer = null, grantsLoaded = false, names = {}, armed = null, syncTimer = null, syncNote = '';
+async function loadNames(ids) { if (!user || !ids.length) return; try { const ps = await user.profiles(ids); for (const id of ids) names[id] = (ps[id] && ps[id].name) || names[id] || 'Someone'; } catch (e) {} }
+async function saveGrants(next) {
+  grants = next; renderSharing();
+  try { await db.doc('meta/grants').set(grants); $('setStatus').textContent = 'Saved'; queueSync(0); }
+  catch (err) { $('setStatus').textContent = 'Not saved: ' + (err.message || err); }
+}
+function allTags() { return [...new Map([...settings.restricted, ...entries.flatMap(e => e.tags || [])].map(t => [String(t).toLowerCase(), String(t)])).values()].sort((a, b) => a.localeCompare(b)); }
+function renderSharing() {
+  const g = $('sShareGroup'); if (!g) return;
+  if (readOnly || !user) { g.hidden = true; return; }
+  g.hidden = false;
+  const people = Object.entries(grants.people || {});
+  const plan = sharePlan(entries, grants.people, settings.restricted);
+  const pl = settings.restricted.map(x => x.toLowerCase());
+  g.replaceChildren(
+    el('h3', {}, 'Share with people'),
+    el('ol', {class:'steps'},
+      el('li', {}, 'In Claude, open this Logbook and use Share to add the person as a ', el('b', {}, 'Viewer'), '. Never make them an Editor: Editors can open everything, Private entries included, and can change these rules.'),
+      el('li', {}, 'Add them below, then pick the subjects they may see. Nothing is shared until you pick at least one.'),
+      el('li', {}, 'Send them the Logbook link. They see a read-only list of only those entries, updated whenever you open your Logbook.')),
+    el('div', {class:'box'},
+      el('b', {}, 'What access gives them'),
+      el('ul', {},
+        el('li', {}, 'They see entries tagged with a subject you picked, read-only. They cannot add, change, mark done or ask Claude about your Logbook.'),
+        el('li', {}, 'They never see a Private entry unless you give them every Private tag on it, by name.'),
+        el('li', {}, 'They never see your settings, your people list, other people\'s access, or your chats.'),
+        el('li', {}, 'Removing a subject or a person takes their copies away right away while this page is open, or the next time you open it.'),
+        el('li', {}, 'Limits: anything they can see, they can copy or screenshot. Access rules are not encryption; you and your Editors can change them.'))),
+    ...people.map(([uid, p]) => {
+      const mine = (p.tags || []).map(x => x.toLowerCase());
+      return el('div', {class:'person'},
+        el('div', {class:'row', style:'justify-content:space-between'}, el('b', {}, names[uid] || 'Someone'), el('span', {class:'note'}, (plan[uid] || []).length + ' entries shared')),
+        el('div', {class:'note'}, 'Subjects they can see. Private ones (dark) need a second tap to confirm.'),
+        el('div', {class:'row'}, ...allTags().map(t => {
+          const on = mine.includes(t.toLowerCase()), priv = pl.includes(t.toLowerCase()), key = uid + '|' + t;
+          return el('button', {type:'button', class:'chip sm' + (on ? (priv ? ' block' : ' on') : armed === key ? ' warn' : ''), 'aria-pressed': String(on), onclick: () => {
+            if (!on && priv && armed !== key) { armed = key; renderSharing(); setTimeout(() => { if (armed === key) { armed = null; renderSharing(); } }, 5000); return; }
+            armed = null;
+            const tags = on ? (p.tags || []).filter(x => x.toLowerCase() !== t.toLowerCase()) : [...(p.tags || []), t];
+            saveGrants({...grants, people: {...grants.people, [uid]: {...p, tags}}});
+          }}, armed === key ? 'Tap again: share Private ' + t : (priv ? '🔒 ' : '') + t);
+        })),
+        el('label', {style:'flex-direction:row;align-items:center;gap:8px;color:var(--tx)'}, el('input', {type:'checkbox', ...(p.open ? {checked: ''} : {}), onchange: ev => saveGrants({...grants, people: {...grants.people, [uid]: {...p, open: ev.target.checked}}})}), 'Also every Shareable entry, whatever its subject'),
+        el('div', {class:'row'}, el('button', {type:'button', class:'btn sm', onclick: () => { const rest = {...grants.people}; delete rest[uid]; saveGrants({people: rest, revoke: [...new Set([...(grants.revoke || []), uid])]}); }}, 'Remove ' + (names[uid] || 'this person'))));
+    }),
+    el('label', {for:'shareFind'}, 'Add a person: type their name', el('input', {type:'text', id:'shareFind', autocomplete:'off', placeholder:'Name or email', onfocus: ev => findPeople(ev.target.value), oninput: ev => findPeople(ev.target.value)})),
+    el('div', {class:'hits', id:'shareHits'}),
+    el('div', {class:'note'}, syncNote));
+}
+let findSeq = 0;
+async function findPeople(q) {
+  const seq = ++findSeq; let hits = [];
+  try { hits = await user.search(String(q || '')); } catch (e) {}
+  if (seq !== findSeq || !$('shareHits')) return;
+  $('shareHits').replaceChildren(...hits.filter(h => okUid(h.id) && !(grants.people || {})[h.id]).slice(0, 6).map(h => el('button', {type:'button', class:'mrow', onclick: () => { names[h.id] = h.name || 'Someone'; saveGrants({people: {...grants.people, [h.id]: {tags: [], open: false, addedAt: new Date().toISOString()}}, revoke: (grants.revoke || []).filter(x => x !== h.id)}); }}, (h.name || 'Someone') + (h.email ? ' · ' + h.email : ''))));
+}
+function queueSync(ms = 1500) { if (readOnly || !grantsLoaded) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncShares, ms); }
+let syncing = false, again = false;
+// Owner-side: makes each person's copies match the plan, and deletes copies of removed people.
+async function syncShares() {
+  if (syncing) { again = true; return; }
+  if (!db || readOnly || !loaded || !grantsLoaded || !settingsLoaded) return; // never share before the owner's Private tags are known
+  syncing = true;
+  try {
+    let writes = 0;
+    const plan = sharePlan(entries, grants.people, settings.restricted);
+    const targets = [...Object.keys(plan), ...(grants.revoke || []).filter(okUid)];
+    for (const uid of targets) {
+      const col = 'shared/' + uid + '/entries';
+      const have = new Map((await db.collection(col).get()).docs.map(d => d.data()).filter(x => x && okUid(x.id)).map(x => [x.id, x]));
+      const want = new Map((plan[uid] || []).map(e => [e.id, copyOf(e)]));
+      for (const [id, c] of want) if (!have.has(id) || stable(have.get(id)) !== stable(c)) { await db.doc(col + '/' + id).set(c); writes++; }
+      for (const id of have.keys()) if (!want.has(id)) { await db.doc(col + '/' + id).delete(); writes++; }
+    }
+    if ((grants.revoke || []).length) { grants = {...grants, revoke: []}; await db.doc('meta/grants').set(grants); }
+    syncNote = 'Sharing up to date' + (writes ? ' (' + writes + ' changes just now)' : '') + '.';
+  } catch (err) { syncNote = 'Sharing could not update: ' + (err.message || err) + '. It will try again next time you open the Logbook.'; }
+  syncing = false;
+  if ($('setDlg').open) renderSharing();
+  if (again) { again = false; queueSync(500); }
+}
 // PATTERNS-START
 // Pure: turns entries into the three Patterns views. now is a Date; hours are local.
 function patterns(list, now) {
@@ -734,13 +845,28 @@ $('ask').addEventListener('submit', async ev => {
 // ---------- load ----------
 function flash(t) { $('askStatus').textContent = t; setTimeout(() => { if ($('askStatus').textContent === t) $('askStatus').textContent = ''; }, 4000); }
 render(); renderStarters();
+function enterShared(uid) {
+  readOnly = true;
+  for (const id of ['newBtn', 'setBtn']) $(id).hidden = true;
+  document.querySelector('.chat').style.display = 'none';
+  document.querySelector('main').style.gridTemplateColumns = 'minmax(0,1fr)';
+  $('sharedBanner').hidden = false;
+  $('sharedBanner').textContent = 'Shared with you, read-only. You see only the entries the owner chose to share. Ask them if something is missing.';
+  if (!uid) { loaded = true; $('count').textContent = 'Shared Logbook'; $('list').replaceChildren(el('div', {class:'empty'}, 'This Logbook could not tell who you are. Open it from claude.ai while signed in.')); return; }
+  db.collection('shared/' + uid + '/entries').onSnapshot(snap => { loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (!entries.length) $('list').replaceChildren(el('div', {class:'empty'}, 'Nothing has been shared with you yet. Ask the owner to add you in their Logbook settings.')); },
+    err => { loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read what was shared with you: ' + (err.message || err))); });
+}
 (async () => {
   db = await use('db').catch(() => null);
+  user = await use('user').catch(() => null);
   if (!db) { loaded = true; $('count').textContent = 'Sign in to Claude to open your Logbook.'; $('list').replaceChildren(el('div', {class:'empty'}, 'Your Logbook could not load here. Open it from claude.ai while signed in.')); return; }
   const t = setTimeout(() => { if (!loaded) $('list').replaceChildren(el('div', {class:'empty'}, 'Still loading. Check your connection.')); }, 10000);
-  db.collection('entries').onSnapshot(snap => { clearTimeout(t); loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (viewing && $('viewDlg').open) openView(viewing); },
-    err => { clearTimeout(t); loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read entries: ' + (err.message || err))); });
-  db.doc('meta/settings').onSnapshot(snap => { if (snap.exists) { settings = {...DEFAULTS, ...migrate(snap.data())}; applyTheme(); if ($('setDlg').open) renderSettings(); } }, () => {});
+  // Only the owner and Editors can read the full Logbook; everyone else gets the copies shared with them.
+  if (user && (await user.canEdit().catch(() => null)) === false) { clearTimeout(t); return enterShared(await user.id().catch(() => null)); }
+  db.collection('entries').onSnapshot(snap => { clearTimeout(t); loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (viewing && $('viewDlg').open) openView(viewing); queueSync(); },
+    async err => { clearTimeout(t); if (user && err && /permission|denied/i.test(err.code + ' ' + err.message)) return enterShared(await user.id().catch(() => null)); loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read entries: ' + (err.message || err))); });
+  db.doc('meta/settings').onSnapshot(snap => { if (snap.exists || !(snap.metadata && snap.metadata.fromCache)) settingsLoaded = true; if (snap.exists) { settings = {...DEFAULTS, ...migrate(snap.data())}; applyTheme(); if ($('setDlg').open) renderSettings(); queueSync(); } }, () => {});
+  if (user) db.doc('meta/grants').onSnapshot(async snap => { const d = snap.exists ? snap.data() : {}; grants = {people: d.people || {}, revoke: d.revoke || []}; grantsLoaded = !snap.metadata || !snap.metadata.fromCache || snap.exists; await loadNames(Object.keys(grants.people)); if ($('setDlg').open) renderSharing(); queueSync(); }, () => {});
 })();
 }
 </script>

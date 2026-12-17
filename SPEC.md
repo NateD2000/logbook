@@ -97,12 +97,21 @@ logged, as restricted entries private to him by default.
 - The app and Claude add a restricted tag when the text mentions it.
 - Storage rules work on paths, not entry fields, so every entry stays in
   owner-only `entries/`. Hiding rows in the page is not access control.
-- Sharing (Phase 3 or sooner, Nate's call): per person, per tag grants in
-  owner-only `meta/grants`. The owner's app writes copies of matching
-  entries to `shared/<userId>/entries/<id>`, readable only by that person
-  through a `{self}` rule. A person sees an entry only if they hold every
-  restricted tag on it. Revoking a grant deletes their copies (copies, not
-  entries, may be deleted). Copies refresh when the owner opens the app.
+- Sharing (built 2026-12-17): per person, per tag grants in owner-only
+  `meta/grants` (`{people: {userId: {tags, open}}, revoke: [userId]}`). The
+  owner adds people from Settings (user search) and picks subjects. The
+  owner's app writes copies of matching entries to
+  `shared/<userId>/entries/<id>`, readable only by that person through the
+  rule `shared/{self}` (read: view, write: admin); `shared` itself is admin.
+  A person gets an entry when it is not superseded, they hold every Private
+  tag on it, and it has one of their subjects (or `open` is on and it has no
+  Private tag). Giving a Private tag takes a second tap. Removing a person
+  or subject deletes their copies. Copies refresh while the owner's app is
+  open, and never before the owner's settings have loaded.
+- People who cannot edit the artifact see a read-only view of their copies:
+  no New entry, Settings, Ask panel or Mark done. Steps for the owner
+  (Share as Viewer, never Editor; add them; pick subjects) and what access
+  gives are spelled out in Settings.
 - Limit: the owner (and any Editor) can change the rules, so this protects
   against others, not against the owner.
 
