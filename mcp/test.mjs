@@ -150,4 +150,73 @@ assert.equal((await req("/logbook/mcp", { method: "POST", headers: { Authorizati
 
 // escaping
 assert.doesNotMatch(await (await req(authq, { method: "POST", body: form({ step: "email", email: "<x>@a.io" }) })).text(), /<x>/);
+// ---- Continue with Google / Microsoft ----
+const kp = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const pub = { ...(await crypto.subtle.exportKey("jwk", kp.publicKey)), kid: "k1" };
+const bad = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"]);
+env.FETCH = async () => new Response(JSON.stringify({ keys: [pub] }));
+const b64u = (x) => Buffer.from(x).toString("base64url");
+const jwt = async (claims, key = kp.privateKey) => { const hp = b64u(JSON.stringify({ alg: "RS256", kid: "k1" })) + "." + b64u(JSON.stringify(claims));
+  return hp + "." + b64u(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(hp)))); };
+const nowS = Math.floor(Date.now() / 1000);
+assert.doesNotMatch(await (await req("/logbook")).text(), /Continue with/, "no buttons until a provider is set");
+env.GOOGLE_CLIENT_ID = "gid"; env.MICROSOFT_CLIENT_ID = "mid";
+assert.match(await (await req("/logbook")).text(), /Continue with Google.*Continue with Microsoft/s);
+assert.match(await (await req("/logbook/admin")).text(), /purpose=admin/);
+assert.match(await (await req(authq)).text(), /purpose=signin&amp;q=/);
+async function start(provider, purpose, extra = {}) {
+  const r = await req("/logbook/sso/start?" + form({ provider, purpose, ...extra }));
+  assert.equal(r.status, 302);
+  const loc = new URL(r.headers.get("Location"));
+  return { loc, cookie: r.headers.get("Set-Cookie").split(";")[0], state: loc.searchParams.get("state"), nonce: loc.searchParams.get("nonce") };
+}
+const cb = (s, id_token, cookie = s.cookie) => req("/logbook/sso/callback", { method: "POST", headers: { Cookie: cookie, Origin: "https://accounts.google.com" }, body: form({ state: s.state, id_token }) });
+const g = (s, more = {}) => ({ iss: "https://accounts.google.com", aud: "gid", exp: nowS + 600, iat: nowS, nonce: s.nonce, email: "nate@example.com", email_verified: true, ...more });
+
+let s = await start("google", "admin");
+assert.equal(s.loc.origin + s.loc.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+assert.equal(s.loc.searchParams.get("response_mode"), "form_post");
+assert.equal(s.loc.searchParams.get("redirect_uri"), "https://nateholmes.ai/logbook/sso/callback");
+assert.equal((await req("/logbook/sso/start?provider=github&purpose=admin")).status, 400);
+assert.equal((await cb(s, await jwt(g(s)), "lb_sso=other")).status, 400, "other browser refused");
+for (const [label, make] of [["bad signature", (s) => jwt(g(s), bad.privateKey)], ["wrong audience", (s) => jwt(g(s, { aud: "x" }))],
+  ["wrong nonce", (s) => jwt(g(s, { nonce: "x" }))], ["expired", (s) => jwt(g(s, { exp: nowS - 999 }))], ["wrong issuer", (s) => jwt(g(s, { iss: "https://evil.example" }))]]) {
+  s = await start("google", "admin");
+  assert.equal((await cb(s, await make(s))).status, 400, label);
+}
+s = await start("google", "admin");
+assert.equal((await cb(s, await jwt(g(s, { email_verified: false })))).status, 400, "unverified email refused");
+s = await start("google", "admin");
+assert.equal((await cb(s, await jwt(g(s, { email: "tess@example.com" })))).status, 400, "only Nate is admin");
+s = await start("google", "admin");
+r = await cb(s, await jwt(g(s)));
+assert.equal(r.status, 200);
+const adm = r.headers.get("Set-Cookie").split(",").map((x) => x.trim()).find((x) => x.startsWith("lb_admin="));
+assert.match(adm, /SameSite=Strict/);
+assert.match(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Feedback and reports/);
+assert.equal((await cb(s, await jwt(g(s)))).status, 400, "state works once");
+
+// request access with Google
+s = await start("google", "request");
+before = mails.length;
+await cb(s, await jwt(g(s, { email: "Vic@Example.com" })));
+assert.equal(db.prepare("SELECT status FROM accounts WHERE email='vic@example.com'").get().status, "pending");
+assert.equal(mails.length, before + 1);
+
+// connector sign-in with Microsoft: approved address gets a code for Claude, unapproved is refused
+const ms = (s, more = {}) => ({ iss: "https://login.microsoftonline.com/t1/v2.0", tid: "t1", aud: "mid", exp: nowS + 600, nonce: s.nonce, email: "uma@example.com", xms_edov: true, ...more });
+const q = authq.split("?")[1];
+s = await start("microsoft", "signin", { q });
+assert.equal(s.loc.hostname, "login.microsoftonline.com");
+r = await cb(s, await jwt(ms(s)));
+assert.equal(r.status, 302);
+assert.match(r.headers.get("Location"), /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?code=.+&state=s1&iss=/);
+s = await start("microsoft", "signin", { q });
+assert.equal((await cb(s, await jwt(ms(s, { xms_edov: undefined })))).status, 400, "unverified work email refused");
+s = await start("microsoft", "signin", { q });
+assert.equal((await cb(s, await jwt(ms(s, { tid: "t2" })))).status, 400, "issuer must match tenant");
+s = await start("microsoft", "signin", { q });
+assert.equal((await cb(s, await jwt(ms(s, { email: "vic@example.com" })))).status, 403, "pending address can't sign in");
+assert.equal((await req("/logbook/sso/start?" + form({ provider: "google", purpose: "signin", q: "client_id=nope" }))).status, 400);
+
 console.log("logbook site and connector: all checks pass");
