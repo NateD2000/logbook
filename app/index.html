@@ -313,13 +313,14 @@ const stable = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
 // SHARE-END
 function visible() {
   const q = $('q').value.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
+  const words = q.split(/[^a-z0-9&$%]+/).filter(Boolean);
   return entries.filter(e => {
     if (!$('showAll').checked && e.status !== 'active') return false;
     if (filter !== 'all' && e.type !== filter) return false;
     if (!words.length) return true;
-    const hay = [e.title, e.detail, e.who, TYPES[e.type], e.source, ...(e.tags || [])].join(' ').toLowerCase();
-    return words.every(w => hay.includes(w));
+    // Each typed word must start a word in the entry, so results narrow from the first letter.
+    const hay = [e.title, e.detail, e.who, TYPES[e.type], ...(e.tags || [])].join(' ').toLowerCase().split(/[^a-z0-9&$%]+/);
+    return words.every(w => hay.some(t => t.startsWith(w)));
   }).sort((a, b) => section(a) - section(b) || (section(a) < 2 ? a.due.localeCompare(b.due) : (b.createdAt || '').localeCompare(a.createdAt || '')));
 }
 function renderTypes() {
