@@ -150,3 +150,18 @@ or later). Keep it to about five minutes, in this order:
 For each item, offer: mark done, change the date (supersede), or carry forward.
 Ask once, in a short list, not one message per item. Private entries are shown
 only to the member, marked "(private)".
+
+## 9. Brand lookup (only when the member asks)
+
+When the member says "Set my Logbook brand from [company or website]":
+1. Search for the company's official website. If two companies fit, ask which.
+   If a brand kit is connected (for example in a design tool), use that first and say so.
+2. Read the official site (or its press, media or brand page) for the logo and main
+   colors. Use only that company's own pages, never a third-party logo site.
+3. Show the member: company name, main color, header color (hex), and where you
+   found them, with links. Say which colors you inferred from the page and which
+   the company publishes.
+4. Only after a yes, write `meta/brand` with `name`, `accent`, `header` and
+   `headerOn: true`. Keep any `logo` already there.
+5. Never download or write the logo yourself. Give the member the link to the
+   official logo file and tell them to upload it under Settings, Your brand.

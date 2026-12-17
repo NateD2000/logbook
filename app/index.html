@@ -68,6 +68,11 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .zone.priv{background:var(--sf2)}.zone.over{border-color:var(--ac);border-style:solid}
 .zh{font-size:13px;font-weight:600}
 .chip[draggable=true]{cursor:grab}
+h1{display:flex;align-items:center;gap:12px}#brandLogo{height:36px;width:auto;max-width:160px;object-fit:contain;display:block}#brandLogo[hidden]{display:none}
+header.branded{background:var(--hb);color:var(--hf)}header.branded .sub{color:var(--hf);opacity:.8}header.branded .btn:not(.pri){background:transparent;color:var(--hf);border-color:color-mix(in srgb,var(--hf) 35%,transparent)}header.branded .btn:not(.pri):hover{background:color-mix(in srgb,var(--hf) 12%,transparent)}
+.swatch{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx)}.swatch input[type=color]{width:44px;height:36px;padding:2px;border:1px solid var(--ln);border-radius:8px;background:var(--sf)}
+.warn{color:#C2410C;font-size:13px}
+.say{font:500 13px var(--mo);background:var(--sf2);border-radius:8px;padding:8px 10px;user-select:all}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .box{border:1px solid var(--ln);border-radius:var(--r);padding:12px 14px;font-size:14px;display:flex;flex-direction:column;gap:6px}
 .box ul{margin:0;padding-left:18px}
@@ -119,7 +124,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 <body>
 <header>
   <div>
-    <h1>Logbook</h1>
+    <h1><img id="brandLogo" alt="" hidden><span id="brandName">Logbook</span></h1>
     <div class="sub" id="count">Opening your Logbook…</div>
   </div>
   <div class="row">
@@ -208,6 +213,19 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <h3>Look</h3>
       <div class="row"><div class="seg" id="sScheme" role="group" aria-label="Color scheme"></div><div class="seg" id="sMode" role="group" aria-label="Light or dark mode"></div></div>
     </div>
+    <div class="sgroup" id="sBrandGroup">
+      <h3>Your brand</h3>
+      <div class="note">Make it look like your company's tool. Your colors sit on top of the scheme you picked, in light and dark. Text on your colors is set to black or white automatically so it stays readable.</div>
+      <label for="bName">Company or team name (shows as "Name Logbook")<input type="text" id="bName" maxlength="40" autocomplete="off" placeholder="e.g. Acme"></label>
+      <div class="row" style="gap:16px">
+        <label class="swatch" style="flex-direction:row"><input type="color" id="bAccent" value="#0F766E"> Main color (buttons, highlights)</label>
+        <label class="swatch" style="flex-direction:row"><input type="checkbox" id="bHeaderOn"> Header color <input type="color" id="bHeader" value="#0F172A"></label>
+      </div>
+      <div class="row"><label class="btn sm" for="bLogo" style="display:inline-flex;align-items:center;cursor:pointer">Upload logo</label><input type="file" id="bLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden><button class="btn sm" type="button" id="bLogoClear">Remove logo</button><button class="btn sm ghost" type="button" id="bReset">Reset brand</button></div>
+      <div class="warn" id="bWarn"></div>
+      <div class="note"><b>Let Claude find it.</b> In any Claude chat, say the line below with your company's name or website. Claude looks up the official site, shows you the colors it found, and sets them here once you say yes. For the logo, it tells you where to download it so you can upload it above.</div>
+      <div class="say" id="bSay">Set my Logbook brand from [company name or website]</div>
+    </div>
     <div class="sgroup">
       <h3>Kinds of things Claude offers to save</h3>
       <div class="note">Claude offers, in one line, to save these when they come up in any chat. You approve every save.</div>
@@ -262,6 +280,25 @@ const cleanId = s => /^LB-\d{4,}$/.test(String(s || '')) ? s : null;
 let readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
 
 // ---------- theme ----------
+// BRAND-START
+const hexOk = h => /^#[0-9a-f]{6}$/i.test(String(h || ''));
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+// Black or white, whichever reads better on the color.
+const inkOn = h => contrast(h, '#FFFFFF') >= contrast(h, '#111111') ? '#FFFFFF' : '#111111';
+// BRAND-END
+let brand = {};
+function applyBrand(dark) {
+  const b = document.body.style, a = hexOk(brand.accent) ? brand.accent : '', hd = brand.headerOn && hexOk(brand.header) ? brand.header : '';
+  for (const v of ['--ac', '--on', '--so', '--st', '--hb', '--hf']) b.removeProperty(v);
+  if (a) { b.setProperty('--ac', a); b.setProperty('--on', inkOn(a)); b.setProperty('--so', 'color-mix(in srgb, ' + a + ' 20%, var(--sf))'); b.setProperty('--st', 'color-mix(in srgb, ' + a + ' 55%, var(--tx))'); }
+  if (hd) { b.setProperty('--hb', hd); b.setProperty('--hf', inkOn(hd)); }
+  const h = document.querySelector('header'); if (h) h.classList.toggle('branded', !!hd);
+  const name = String(brand.name || '').trim();
+  const n = document.getElementById('brandName'); if (n) n.textContent = name ? name + ' Logbook' : 'Logbook';
+  const img = document.getElementById('brandLogo'); if (img) { const ok = /^data:image\/(png|jpeg|webp);base64,/.test(brand.logo || ''); img.hidden = !ok; if (ok) img.src = brand.logo; else img.removeAttribute('src'); }
+  document.title = name ? name + ' Logbook' : 'Logbook';
+}
 let stored = {}; try { stored = JSON.parse(localStorage.getItem('logbook-look') || '{}'); } catch (e) {}
 const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {
@@ -269,6 +306,7 @@ function applyTheme() {
   const vt = document.documentElement.dataset.theme;
   const dark = settings.mode === 'dark' || (settings.mode !== 'light' && (vt ? vt === 'dark' : !!(mq && mq.matches)));
   document.body.className = 't-' + scheme + '-' + (dark ? 'dark' : 'light');
+  applyBrand(dark);
   try { localStorage.setItem('logbook-look', JSON.stringify({scheme, mode: settings.mode})); } catch (e) {}
 }
 if (stored.scheme) settings.scheme = stored.scheme;
@@ -511,6 +549,45 @@ $('sTagFind').addEventListener('input', renderSettings);
 addOnEnter('sOther', 'restricted'); addOnEnter('sHardIn', 'neverSave'); addOnEnter('sExtraIn', 'catchExtra');
 $('sWeekly').addEventListener('change', ev => { settings = {...settings, weeklyReview: ev.target.checked}; saveSettings(); });
 $('sReviewNow').addEventListener('click', () => { $('setDlg').close(); askNow(REVIEW_PROMPT); });
+// ---------- brand ----------
+let brandVer = null, brandTimer = null;
+function renderBrand() {
+  $('bName').value = brand.name || '';
+  $('bAccent').value = hexOk(brand.accent) ? brand.accent : '#0F766E';
+  $('bHeaderOn').checked = !!brand.headerOn; $('bHeader').value = hexOk(brand.header) ? brand.header : '#0F172A';
+  $('bLogoClear').hidden = !brand.logo;
+  const bg = getComputedStyle(document.body).getPropertyValue('--sf').trim();
+  $('bWarn').textContent = hexOk(brand.accent) && hexOk(bg) && contrast(brand.accent, bg) < 3 ? 'Your main color is hard to see on this background. Highlights and focus rings may be faint; try a darker or lighter shade, or another mode.' : '';
+}
+function saveBrand(next) {
+  brand = next; applyTheme(); renderBrand();
+  if (!db || readOnly) return;
+  clearTimeout(brandTimer);
+  brandTimer = setTimeout(async () => { try { await db.doc('meta/brand').set(brand); $('setStatus').textContent = 'Saved'; } catch (err) { $('setStatus').textContent = 'Not saved: ' + (err.message || err); } }, 400);
+}
+$('bName').addEventListener('input', ev => saveBrand({...brand, name: ev.target.value.slice(0, 40)}));
+$('bAccent').addEventListener('input', ev => saveBrand({...brand, accent: ev.target.value}));
+$('bHeader').addEventListener('input', ev => saveBrand({...brand, header: ev.target.value, headerOn: true}));
+$('bHeaderOn').addEventListener('change', ev => saveBrand({...brand, headerOn: ev.target.checked}));
+$('bReset').addEventListener('click', () => saveBrand({}));
+$('bLogoClear').addEventListener('click', () => saveBrand({...brand, logo: ''}));
+// Shrinks the logo to at most 320x96 and stores it as a PNG data URL, so it loads with no outside requests.
+$('bLogo').addEventListener('change', ev => {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  if (f.size > 5e6) { $('bWarn').textContent = 'That file is over 5 MB. Try a smaller logo.'; return; }
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 320 / (im.naturalWidth || 320), 96 / (im.naturalHeight || 96)), w = Math.max(1, Math.round((im.naturalWidth || 320) * k)), h = Math.max(1, Math.round((im.naturalHeight || 96) * k));
+    const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; c.getContext('2d').drawImage(im, 0, 0, w * 2, h * 2);
+    URL.revokeObjectURL(url);
+    const data = c.toDataURL('image/png');
+    if (data.length > 200000) { $('bWarn').textContent = 'That logo is too detailed to store. Try a simpler or smaller version.'; return; }
+    saveBrand({...brand, logo: data});
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); $('bWarn').textContent = 'That file could not be read as an image.'; };
+  im.src = url;
+});
 // ---------- sharing ----------
 let settingsLoaded = false, user = null, grants = {people: {}, revoke: []}, grantsVer = null, grantsLoaded = false, names = {}, armed = null, syncTimer = null, syncNote = '';
 async function loadNames(ids) { if (!user || !ids.length) return; try { const ps = await user.profiles(ids); for (const id of ids) names[id] = (ps[id] && ps[id].name) || names[id] || 'Someone'; } catch (e) {} }
@@ -768,7 +845,7 @@ function renderPatterns() {
 }
 $('patBtn').addEventListener('click', () => { renderPat(); $('patDlg').showModal(); });
 $('patClose').addEventListener('click', () => $('patDlg').close());
-$('setBtn').addEventListener('click', () => { $('setStatus').textContent = ''; renderSettings(); $('setDlg').showModal(); });
+$('setBtn').addEventListener('click', () => { $('setStatus').textContent = ''; renderSettings(); renderBrand(); $('setDlg').showModal(); });
 $('setClose').addEventListener('click', () => $('setDlg').close());
 
 // ---------- export ----------
@@ -878,6 +955,7 @@ function enterShared(uid) {
   db.collection('entries').onSnapshot(snap => { clearTimeout(t); loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (viewing && $('viewDlg').open) openView(viewing); queueSync(); },
     async err => { clearTimeout(t); if (user && err && /permission|denied/i.test(err.code + ' ' + err.message)) return enterShared(await user.id().catch(() => null)); loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read entries: ' + (err.message || err))); });
   db.doc('meta/settings').onSnapshot(snap => { if (snap.exists || !(snap.metadata && snap.metadata.fromCache)) settingsLoaded = true; if (snap.exists) { settings = {...DEFAULTS, ...migrate(snap.data())}; applyTheme(); if ($('setDlg').open) renderSettings(); queueSync(); } }, () => {});
+  db.doc('meta/brand').onSnapshot(snap => { brand = snap.exists ? {...snap.data()} : {}; applyTheme(); if ($('setDlg').open) renderBrand(); }, () => {});
   if (user) db.doc('meta/grants').onSnapshot(async snap => { const d = snap.exists ? snap.data() : {}; grants = {people: d.people || {}, revoke: d.revoke || []}; grantsLoaded = !snap.metadata || !snap.metadata.fromCache || snap.exists; await loadNames(Object.keys(grants.people)); if ($('setDlg').open) renderSharing(); queueSync(); }, () => {});
 })();
 }
