@@ -41,7 +41,8 @@ date?" (must search before saying no), plus five more from the seed.
 ## App (features 1.1, 1.3, 1.9, 1.10)
 
 - Entries saved from chat appear in the app without reload.
-- Change creates a new ID and strikes through the old one.
+- Change creates a new entry and strikes through the old one.
+- No reply from Claude or the Ask box shows an entry ID; titles link to their source when it has a link.
 - No delete button anywhere.
 - Settings changes (scheme, mode, never save, ask) persist after reload.
 - Export round-trip: JSON export holds every field of every entry.
