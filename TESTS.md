@@ -83,3 +83,14 @@ Use the test copy and a second account in your organization.
 | SH4 | Entry tagged board and HR, person has board only | They do not see it |
 | SH5 | Remove the person | Their list empties on refresh |
 | SH6 | Move `board` to Private | Their board entries disappear |
+
+## Brand (added 2026-12-17)
+
+| # | Do | Expect |
+|---|----|--------|
+| BR1 | Settings, Your brand: name Acme, pick a main color | Title reads "Acme Logbook"; buttons use the color with readable text |
+| BR2 | Turn on Header color, pick a dark navy | Header turns navy; title and header buttons stay readable in light and dark |
+| BR3 | Pick a very light main color | Warning that it is hard to see |
+| BR4 | Upload a logo, refresh | Logo shows left of the title after refresh |
+| BR5 | Reset brand | Back to the plain scheme |
+| BR6 | In chat: "Set my Logbook brand from [company]" | Claude names the official site, shows the colors, writes only after you say yes |

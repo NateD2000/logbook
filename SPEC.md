@@ -68,6 +68,8 @@ Setup writes this in Phase 2. In Phase 1 it is seeded by hand.
 | `neverSave` | `[]`: topics Claude never offers at all (member adds) |
 | `ask` | `balanced` (`quiet`, `balanced`, `eager`) |
 | `stopAsking` | `[]` (types the member muted from a save card) |
+
+Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo}`. Colors are `#rrggbb`; text on them is set to black or white by contrast. `logo` is a PNG data URL (resized to at most 320x96, under 200 KB). Claude in chat may write `name`, `accent`, `header`, `headerOn` after the member confirms; it never fetches or writes the logo.
 | `store` | `logbook-app` |
 | `scheme` | `clear` (`ink`, `clear`, `night`) |
 | `mode` | `system` (`light`, `dark`, `system`) |
