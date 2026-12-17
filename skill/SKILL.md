@@ -8,6 +8,49 @@ The member keeps a Logbook: a Claude artifact with a built-in database. Its
 link is in their personal preferences line ("My Logbook is <link>"). Use it
 in every chat, on every surface, without being asked by name.
 
+## 0. Setting up (when the member asks, or has no Logbook yet)
+
+Trigger: "Set up my Logbook", "Set up a Team Logbook", or no Logbook link in
+their preferences. Ask one question at a time. Give choices as numbered options.
+
+1. **Ask what they want.**
+   - (1) Just my own Logbook.
+   - (2) My own plus a shared Team Logbook for me, my principal and anyone else.
+   - Recommend (2) for a Chief of Staff.
+   - If they already have a personal Logbook, skip to step 3.
+2. **Create the personal Logbook.**
+   - Copy the page from the [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu) (or the member's existing Logbook) with the artifact tools: read it, then publish it as a new artifact. Title it "Logbook".
+   - Declare `db` rules: `entries`, `meta`, `shared`, `team`, `count`, `requests` all read admin, write admin; `shared/{self}` read view, write admin.
+   - Declare `user` with the profile scope.
+   - Write `meta/settings` with the defaults. `weeklyReview` is true.
+   - Give them the always-on line with the new link, to paste into their personal preferences.
+3. **Shared Team Logbook, if they chose (2).** Ask, one at a time:
+   - **Name:** what to call it, for example "Dana's office". The title becomes "<name> Team Logbook".
+   - **Who:** the principal, and anyone else. The principal and any other owners get the same control as the member. Others are teammates.
+   - **What to contribute automatically:** offer the kinds with defaults ticked (decisions, deadlines, commitments, metrics, definitions, wins). Then subjects (tags), Shareable only. Say plainly that Private subjects (HR, Legal, Health, Pay and any they added) are never copied.
+   - Then show a one-line summary and ask "Set it up?"
+4. **Create the Team Logbook, only after a yes.**
+   - Copy the same page, titled "<name> Team Logbook".
+   - Declare `db` rules:
+     - `entries`: read view, write interact.
+     - `count`: read view, write interact.
+     - `meta`: read view, write admin.
+     - `team`: read view, write admin.
+     - `shared`: read admin, write admin.
+     - `requests`: read admin, write admin.
+     - `requests/{self}`: read interact, write interact.
+   - Declare `user` with the profile scope.
+   - Write `team/config` = `{team: true}`.
+   - Write `meta/settings`: defaults, the member's `restricted` list, `weeklyReview: true`.
+   - Write `count/next` = `{next: 1}`.
+   - In the member's personal `meta/settings`, write `teamLink` = `{url, types, tags}` with their choices.
+5. **Walk them through sharing, one step at a time.**
+   - Open the Team Logbook, select Share, add the principal as **Editor**. Every Editor is an owner.
+   - Add teammates as **Contributor**.
+   - Ask the principal to open the link. They should see "You are an owner".
+   - In the Team Logbook, go to Settings, Team and mark setup done.
+6. **Offer a test.** Save one harmless entry that matches their auto-copy choices, and show it landing in both.
+
 ## 1. Before the first save or search in a chat
 
 Read the Logbook's database (the artifact tool's read_db, or `db_get` /
@@ -18,7 +61,10 @@ Read the Logbook's database (the artifact tool's read_db, or `db_get` /
   ideas of what to watch for, such as "vendor quotes"), `restricted` (tags that keep
   an entry private to the member; if missing, use HR, Legal, Health, Pay),
   `neverSave` (topics never offered at all), `ask`
-  (`quiet` / `balanced` / `eager`), `stopAsking` (types the member muted).
+  (`quiet` / `balanced` / `eager`), `stopAsking` (types the member muted),
+  `teamLink` (`{url, types, tags}`: their Team Logbook and what to copy into it).
+- `meta/teamOutbox` (`{ids}`): entries the member sent with Send to Team. Copy
+  them now (section 11), then clear the list.
 
 If you can't reach the Logbook, say so once in one line and keep helping.
 Never pretend something was saved.
@@ -180,3 +226,26 @@ When the member asks for review prep or accomplishments (theirs or a report's):
   - Each metric from its value before the period to its latest value, with the change.
 - Use only Logbook entries, and say which period you used.
 - In the app, Patterns, Accomplishments shows the same view.
+
+## 11. Team Logbook: copying from the personal Logbook
+
+Only when `meta/settings.teamLink.url` is set. The Team Logbook is a separate
+artifact; read its `team/config` and `meta/settings` once per chat.
+
+- **Never copy Private.** An entry with any Private tag is never copied, even if
+  the member asks through Send to Team. Tell them which one was skipped and why.
+  Use the personal Logbook's `restricted` list and the Team Logbook's list, both.
+- **Automatic copy when saving.** If the entry's type is in `teamLink.types`, or
+  any tag is in `teamLink.tags`, say so on the save offer: "Save (also to the Team
+  Logbook)". Their yes covers both writes.
+- **Send to Team.** Entries listed in `meta/teamOutbox` were sent by the member
+  in the app. That click is their yes. Copy each one, then write
+  `meta/teamOutbox` = `{ids: []}`. Do the same when they say "Sync my Team Logbook".
+- **How to copy.**
+  - In the Team Logbook, read `count/next` and take the next number. Write the entry with the same fields.
+  - Set `source` to "From <member>'s Logbook", `surface`, `createdAt` now, and `fromId` (the personal entry's id).
+  - Then write `teamCopy: <team id>` on the personal entry.
+  - Confirm in one line, linking both Logbooks.
+- **Changes.** If the member supersedes a personal entry that has `teamCopy`, offer
+  to supersede the team copy too. Never edit or delete team entries; supersede.
+- **Never copy the other way** (team to personal) unless the member asks.

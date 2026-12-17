@@ -157,3 +157,17 @@ Patterns opens on **This week**: the last 7 days against the 4 weeks before. It 
 - Each metric from its value before the period to its latest value.
 
 "Draft review write-up with Claude" asks Claude for the write-up from those entries.
+
+## Setup, custom schemes and Copy to Team (added 2026-12-17)
+
+- **Setup** is run by Claude in chat (skill section 0):
+  - Personal only, or personal plus a shared Team Logbook.
+  - For the shared one, Claude asks for the name, who else, and what to contribute automatically (kinds and Shareable subjects).
+  - It then creates the Team Logbook from the [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu), sets its rules and writes `teamLink` in the personal settings.
+  - Last, it walks through sharing: principal as Editor, others as Contributor.
+- **`teamLink`** (`{url, types, tags}`) is in personal `meta/settings`, edited under Settings, Team Logbook. Private subjects are never offered.
+- **Send to Team** (entry view) adds the id to `meta/teamOutbox`. The app can't write to another artifact, so Claude copies queued entries at the next chat or on "Sync my Team Logbook". It then sets `teamCopy` on the personal entry.
+- **Custom color schemes:** `customSchemes` holds up to 8 schemes of `{id, name, bg, tx, ac}`; `scheme` = `custom:<id>`.
+  - Surfaces, lines and soft colors are mixed from the three colors. Light or dark follows the background.
+  - Saving is refused below 4.5:1 for text and 3:1 for the main color.
+- **Accomplishments** also has a Custom date range.
