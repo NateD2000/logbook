@@ -69,13 +69,17 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 .heat span{white-space:nowrap;overflow:hidden}
 .bar{height:10px;border-radius:5px;background:var(--ac)}
 .prow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
-.map{width:100%;height:auto;font:12px Inter,system-ui,sans-serif}
-.map line{stroke:var(--ln);stroke-width:1.5}
-.map text{fill:var(--tx)}
-.map .g text{font-weight:700}
-.map .l{cursor:pointer}.map .l:hover text,.map .l:focus text{fill:var(--ac);text-decoration:underline}
-.map circle{fill:var(--sf);stroke:var(--ac);stroke-width:2}
-.map .g circle{fill:var(--ac)}
+.mapwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:760px){.mapwrap{grid-template-columns:minmax(0,1fr)}}
+.map3d{width:100%;height:min(62vh,560px);border-radius:var(--r);background:radial-gradient(ellipse at 50% 40%,#172238 0%,#0B1220 60%,#05080F 100%);cursor:grab;touch-action:none;display:block}
+.map3d:active{cursor:grabbing}
+.side{display:flex;flex-direction:column;gap:10px;max-height:min(62vh,560px);overflow:auto}
+.stack2{display:flex;flex-direction:column;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.clu{display:grid;grid-template-columns:12px minmax(0,1fr);gap:10px;align-items:start}.clu .dot{margin-top:5px}
+.cname{font-weight:700;margin-bottom:4px}
+.chip.sm{min-height:30px;padding:0 10px;font-size:13px}
+.mrow{display:block;width:100%;text-align:left;padding:8px 6px;border:0;border-bottom:1px solid var(--ln);background:none;font-size:14px}.mrow:hover{background:var(--sf2)}
 #patDlg{width:min(1000px,96vw)}
 .tag.lock{background:var(--tx);color:var(--sf)}
 .hist{border-left:2px solid var(--ln);padding-left:12px;display:flex;flex-direction:column;gap:8px}
@@ -419,56 +423,128 @@ function hourRange(rhythm) {
 }
 // PATTERNS-END
 // MAPS-START
-// Pure: tree for the mind map (types, then newest entries) and the people map (people, then their entries).
-function mindTree(list, per = 6) {
-  const live = list.filter(e => e.status === 'active').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  const kids = Object.keys(TYPES).map(t => ({label: TYPES[t], kids: live.filter(e => e.type === t).slice(0, per).map(e => ({label: e.title, id: e.id}))})).filter(g => g.kids.length);
-  return {label: 'Logbook', kids};
-}
-function peopleTree(list, top = 10, per = 5) {
-  const pre = {commitment: 'You owe: ', waiting: 'Waiting: ', person: 'Note: ', win: 'Win: '};
-  const by = {};
-  for (const e of list.filter(e => e.status === 'active' && (e.who || '').trim())) (by[e.who.trim()] ||= []).push(e);
-  const kids = Object.entries(by).sort((a, b) => b[1].length - a[1].length).slice(0, top).map(([who, es]) => ({label: who + ' (' + es.length + ')', kids: es.slice(0, per).map(e => ({label: (pre[e.type] || (TYPES[e.type] || e.type) + ': ') + e.title, id: e.id}))}));
-  return {label: 'You', kids};
+// Pure: a graph of subjects (tags) and people, linked when they share entries, grouped into clusters.
+// lens: 'all' (subjects and people), 'subjects', or 'people'. Untagged entries use their type as the subject.
+function subjectGraph(list, lens = 'all', cap = 80, restricted = []) {
+  const live = list.filter(e => e.status !== 'superseded');
+  const rset = restricted.map(r => r.toLowerCase());
+  const nodes = new Map(), links = new Map();
+  const node = (key, label, kind) => nodes.get(key) || nodes.set(key, {id: key, label, kind, count: 0, entries: [], restricted: false}).get(key);
+  for (const e of live) {
+    const subs = (e.tags && e.tags.length ? e.tags : [TYPES[e.type] || e.type]).map(t => ['s:' + String(t).toLowerCase(), String(t), 'subject']);
+    const ppl = (e.who || '').trim() ? [['p:' + e.who.trim().toLowerCase(), e.who.trim(), 'person']] : [];
+    const isR = (e.tags || []).some(t => rset.includes(String(t).toLowerCase()));
+    const keys = (lens === 'subjects' ? subs : lens === 'people' ? ppl : subs.concat(ppl)).map(([k, l, kind]) => { const n = node(k, l, kind); n.count++; n.entries.push(e.id); n.restricted ||= isR; return k; });
+    if (lens === 'people') { for (const [k] of subs) for (const pk of keys) { const m = node('x' + k, '', 'via'); (m.via ||= new Set()).add(pk); } }
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) { const id = [keys[i], keys[j]].sort().join('|'); links.set(id, (links.get(id) || 0) + 1); }
+  }
+  // People lens: two people are linked by each subject they share.
+  for (const [k, n] of [...nodes]) if (n.kind === 'via') { const ps = [...n.via]; nodes.delete(k); for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) { const id = [ps[i], ps[j]].sort().join('|'); links.set(id, (links.get(id) || 0) + 1); } }
+  const keep = new Set([...nodes.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, cap).map(n => n.id));
+  const ns = [...nodes.values()].filter(n => keep.has(n.id));
+  const ls = [...links].map(([id, w]) => { const [a, b] = id.split('|'); return {a, b, w}; }).filter(l => keep.has(l.a) && keep.has(l.b));
+  // Clusters: weighted label propagation, fixed order so the same data gives the same clusters.
+  const nb = new Map(ns.map(n => [n.id, []]));
+  for (const l of ls) { nb.get(l.a).push([l.b, l.w]); nb.get(l.b).push([l.a, l.w]); }
+  const lab = new Map(ns.map(n => [n.id, n.id]));
+  for (let it = 0; it < 12; it++) {
+    let moved = false;
+    for (const n of ns) {
+      const score = new Map();
+      for (const [m, w] of nb.get(n.id)) score.set(lab.get(m), (score.get(lab.get(m)) || 0) + w);
+      if (!score.size) continue;
+      const best = [...score].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))[0][0];
+      if (best !== lab.get(n.id) && score.get(best) > (score.get(lab.get(n.id)) || 0)) { lab.set(n.id, best); moved = true; }
+    }
+    if (!moved) break;
+  }
+  const groups = new Map();
+  for (const n of ns) (groups.get(lab.get(n.id)) || groups.set(lab.get(n.id), []).get(lab.get(n.id))).push(n);
+  const clusters = [...groups.values()].map(m => m.sort((a, b) => b.count - a.count)).sort((a, b) => b.reduce((t, n) => t + n.count, 0) - a.reduce((t, n) => t + n.count, 0)).map((m, i) => { m.forEach(n => n.cluster = i); return {name: m[0].label, members: m}; });
+  return {nodes: ns, links: ls, clusters};
 }
 // MAPS-END
-const NS = 'http://www.w3.org/2000/svg';
-const sv = (tag, attrs = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
-const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
-// Radial layout: groups on an inner ring, each group's entries fanned on an outer ring inside its slice.
-function drawMap(tree, empty) {
-  if (!tree.kids.length) return el('div', {class:'empty'}, empty);
-  const W = 1000, H = 760, cx = W / 2, cy = H / 2, r1 = 150, r2 = 300;
-  const svg = sv('svg', {class:'map', viewBox: '0 0 ' + W + ' ' + H, role:'img', 'aria-label': tree.label + ' map'});
-  const total = tree.kids.reduce((n, g) => n + Math.max(1, g.kids.length), 0);
-  let a0 = -Math.PI / 2;
-  for (const g of tree.kids) {
-    const span = 2 * Math.PI * Math.max(1, g.kids.length) / total, ga = a0 + span / 2;
-    const gx = cx + r1 * Math.cos(ga), gy = cy + r1 * Math.sin(ga);
-    svg.append(sv('line', {x1: cx, y1: cy, x2: gx, y2: gy}));
-    g.kids.forEach((k, i) => {
-      const la = a0 + span * (i + .5) / g.kids.length, lx = cx + r2 * Math.cos(la), ly = cy + r2 * Math.sin(la), right = Math.cos(la) >= 0;
-      const node = sv('g', {class:'l', tabindex: '0', role: 'button'}, sv('line', {x1: gx, y1: gy, x2: lx, y2: ly}), sv('circle', {cx: lx, cy: ly, r: 4}), sv('text', {x: lx + (right ? 8 : -8), y: ly + 4, 'text-anchor': right ? 'start' : 'end'}, cut(k.label, 30)));
-      node.append(sv('title', {}, k.label));
-      const open = () => { $('patDlg').close(); openView(k.id); };
-      node.addEventListener('click', open); node.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
-      svg.append(node);
-    });
-    svg.append(sv('g', {class:'g'}, sv('circle', {cx: gx, cy: gy, r: 6}), sv('text', {x: gx, y: gy - 12, 'text-anchor': 'middle'}, cut(g.label, 22))));
-    a0 += span;
+const PAL = ['#2DD4BF', '#F2B544', '#FB7185', '#A78BFA', '#38BDF8', '#A3E635', '#FB923C', '#F472B6', '#94A3B8'];
+const colorOf = c => PAL[Math.min(c, PAL.length - 1)];
+let mapLens = 'all', mapSel = null, mapStop = null;
+// 3D force layout, computed once per graph: repulsion, springs on links, pull to the centre.
+function layout3d(g) {
+  const n = g.nodes.length, idx = new Map(g.nodes.map((v, i) => [v.id, i])), P = g.nodes.map((v, i) => { const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y * y), t = i * 2.39996; return [Math.cos(t) * r * 120, y * 120, Math.sin(t) * r * 120]; });
+  const L = g.links.map(l => [idx.get(l.a), idx.get(l.b), l.w]);
+  for (let it = 0; it < 260; it++) {
+    const F = P.map(() => [0, 0, 0]), k = 1 - it / 300;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const d = [0, 1, 2].map(a => P[i][a] - P[j][a]), r2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 + 1, f = 2400 / r2 * (g.nodes[i].cluster === g.nodes[j].cluster ? .6 : 1.4); for (let a = 0; a < 3; a++) { F[i][a] += d[a] * f / Math.sqrt(r2); F[j][a] -= d[a] * f / Math.sqrt(r2); } }
+    for (const [i, j, w] of L) { const d = [0, 1, 2].map(a => P[j][a] - P[i][a]), r = Math.hypot(...d) + .01, f = (r - 60) * .02 * Math.min(3, w); for (let a = 0; a < 3; a++) { F[i][a] += d[a] / r * f; F[j][a] -= d[a] / r * f; } }
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) P[i][a] += Math.max(-8, Math.min(8, F[i][a] - P[i][a] * .01)) * k;
   }
-  svg.append(sv('circle', {cx, cy, r: 34}), sv('text', {x: cx, y: cy + 5, 'text-anchor': 'middle', 'font-weight': '700', 'font-size': '15'}, tree.label));
-  return el('div', {class:'scroll'}, svg);
+  const c = [0, 1, 2].map(a => P.reduce((t, q) => t + q[a], 0) / (n || 1));
+  return P.map(q => q.map((v, a) => v - c[a]));
+}
+function drawMap3d(g) {
+  if (mapStop) mapStop();
+  if (!g.nodes.length) return el('div', {class:'empty'}, mapLens === 'people' ? 'The people view fills in once entries name who they involve.' : 'Nothing to map yet.');
+  const P = layout3d(g), idx = new Map(g.nodes.map((v, i) => [v.id, i])), maxC = Math.max(...g.nodes.map(n => n.count)), span = Math.max(60, ...P.map(q => Math.hypot(...q)));
+  const cv = el('canvas', {class:'map3d', tabindex: '0', 'aria-label': 'Rotatable 3D map of ' + g.nodes.length + ' subjects and people in ' + g.clusters.length + ' clusters. Drag to rotate, scroll to zoom. The cluster list below gives the same choices.'});
+  const ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let yaw = .6, pitch = .25, zoom = 1, drag = null, hover = -1, W = 0, H = 0, live = true, proj = [];
+  const nbr = i => new Set(g.links.flatMap(l => l.a === g.nodes[i].id ? [idx.get(l.b)] : l.b === g.nodes[i].id ? [idx.get(l.a)] : []));
+  const ro = new ResizeObserver(() => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); });
+  ro.observe(cv);
+  function frame() {
+    if (!live || !cv.isConnected || !$('patDlg').open) { ro.disconnect(); return; }
+    if (!drag && !still) yaw += .0025;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), sc = Math.min(W, H) / (2.5 * span) * zoom;
+    proj = P.map(([x, y, z]) => { const x1 = x * cy - z * sy, z1 = x * sy + z * cy, y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp, f = 420 / (420 + z2); return [W / 2 + x1 * f * sc, H / 2 + y1 * f * sc, z2, f]; });
+    const sel = mapSel != null && idx.has(mapSel) ? idx.get(mapSel) : -1, near = sel >= 0 ? nbr(sel) : null;
+    ctx.clearRect(0, 0, W, H);
+    for (const l of g.links) { const i = idx.get(l.a), j = idx.get(l.b), a = proj[i], b = proj[j], on = sel >= 0 && (i === sel || j === sel);
+      ctx.strokeStyle = on ? 'rgba(255,255,255,.75)' : 'rgba(148,163,184,' + (sel >= 0 ? .06 : .10 + .08 * Math.min(3, l.w)) * (a[3] + b[3]) / 2 + ')'; ctx.lineWidth = on ? 1.6 : .6 + .4 * Math.min(3, l.w);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    const order = proj.map((p, i) => i).sort((i, j) => proj[j][2] - proj[i][2]);
+    for (const i of order) { const n = g.nodes[i], [x, y, , f] = proj[i], r = (4 + 10 * Math.sqrt(n.count / maxC)) * f * zoom, dim = sel >= 0 && i !== sel && !near.has(i), c = colorOf(n.cluster);
+      ctx.globalAlpha = dim ? .18 : Math.min(1, .45 + .55 * f);
+      const gr = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 6, x, y, r * 2.2); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(.55, c + '55'); gr.addColorStop(1, c + '00');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.fill();
+      if (n.kind === 'person') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r * 1.15, 0, 7); ctx.stroke(); }
+      if (n.restricted) { ctx.setLineDash([3, 3]); ctx.strokeStyle = '#FB7185'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r * 1.45, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      if (!dim && (i === sel || i === hover || near?.has(i) || n.count >= maxC * .34 || f > 1.12)) { ctx.font = (i === sel || i === hover ? '600 14px ' : '500 12px ') + 'Inter,system-ui,sans-serif'; ctx.fillStyle = '#E5ECF5'; ctx.textAlign = 'center'; ctx.fillText(n.label + (i === sel || i === hover ? ' (' + n.count + ')' : ''), x, y - r * 1.6 - 4); }
+      ctx.globalAlpha = 1; }
+    requestAnimationFrame(frame);
+  }
+  const hit = ev => { const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; let best = -1, bd = 400; proj.forEach(([x, y], i) => { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = i; } }); return best; };
+  cv.addEventListener('pointerdown', ev => { drag = {x: ev.clientX, y: ev.clientY, moved: false}; cv.setPointerCapture(ev.pointerId); });
+  cv.addEventListener('pointermove', ev => { if (drag) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; yaw += dx * .008; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * .008)); drag.x = ev.clientX; drag.y = ev.clientY; } else hover = hit(ev); });
+  cv.addEventListener('pointerup', ev => { const was = drag; drag = null; if (was && !was.moved) { const i = hit(ev); selectNode(i >= 0 ? g.nodes[i].id : null); } });
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); zoom = Math.max(.5, Math.min(3, zoom * (ev.deltaY < 0 ? 1.1 : .9))); }, {passive: false});
+  cv.addEventListener('keydown', ev => { const k = {ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.15], ArrowDown: [0, .15]}[ev.key]; if (k) { ev.preventDefault(); yaw += k[0]; pitch = Math.max(-1.4, Math.min(1.4, pitch + k[1])); } if (ev.key === '+' || ev.key === '=') zoom = Math.min(3, zoom * 1.1); if (ev.key === '-') zoom = Math.max(.5, zoom * .9); });
+  mapStop = () => { live = false; ro.disconnect(); };
+  requestAnimationFrame(frame);
+  return cv;
+}
+function selectNode(id) { mapSel = id; renderMapSide(); }
+let mapGraph = null;
+function renderMapSide() {
+  const g = mapGraph; if (!g) return;
+  const n = g.nodes.find(x => x.id === mapSel);
+  $('mapSide').replaceChildren(n
+    ? el('div', {class:'stack2'}, el('div', {class:'row'}, el('span', {class:'dot', style:'background:' + colorOf(n.cluster)}), el('h3', {}, n.label), n.restricted ? el('span', {class:'tag lock'}, 'Restricted') : null, el('button', {type:'button', class:'btn ghost sm', onclick: () => selectNode(null)}, 'Clear')),
+        el('div', {class:'note'}, n.count + ' entr' + (n.count === 1 ? 'y' : 'ies') + (n.kind === 'person' ? ' involving this person' : ' on this subject') + '. Select one to open it.'),
+        ...n.entries.map(id => entries.find(e => e.id === id)).filter(Boolean).slice(0, 12).map(e => el('button', {type:'button', class:'mrow', onclick: () => { $('patDlg').close(); openView(e.id); }}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), ' ', e.title)))
+    : el('div', {class:'stack2'}, el('h3', {}, g.clusters.length + ' clusters'),
+        ...g.clusters.slice(0, 9).map(c => el('div', {class:'clu'}, el('span', {class:'dot', style:'background:' + colorOf(c.members[0].cluster)}), el('div', {}, el('div', {class:'cname'}, c.name), el('div', {class:'row'}, ...c.members.slice(0, 8).map(m => el('button', {type:'button', class:'chip sm', onclick: () => selectNode(m.id)}, m.label))))))));
 }
 let patView = 'patterns';
 function renderPat() {
-  $('patTabs').replaceChildren(...Object.entries({patterns: 'Patterns', people: 'People map', mind: 'Mind map'}).map(([k, l]) => el('button', {type:'button', class: patView === k ? 'on' : '', 'aria-pressed': String(patView === k), onclick: () => { patView = k; renderPat(); }}, l)));
+  if (mapStop) { mapStop(); mapStop = null; }
+  $('patTabs').replaceChildren(...Object.entries({patterns: 'Patterns', map: 'Subject map'}).map(([k, l]) => el('button', {type:'button', class: patView === k ? 'on' : '', 'aria-pressed': String(patView === k), onclick: () => { patView = k; renderPat(); }}, l)));
   if (patView === 'patterns') return renderPatterns();
-  $('patBody').replaceChildren(patView === 'people'
-    ? drawMap(peopleTree(entries), 'The people map fills in once entries name who they involve.')
-    : drawMap(mindTree(entries), 'Nothing active to map yet.'),
-    el('div', {class:'note'}, 'Active entries only, newest first. Select an entry to open it.'));
+  mapGraph = subjectGraph(entries, mapLens, 80, settings.restricted);
+  if (mapSel && !mapGraph.nodes.some(n => n.id === mapSel)) mapSel = null;
+  $('patBody').replaceChildren(
+    el('div', {class:'row', style:'justify-content:space-between'}, el('div', {class:'seg', role:'group', 'aria-label':'What to map'}, ...Object.entries({all: 'Everything', subjects: 'Subjects', people: 'People'}).map(([k, l]) => el('button', {type:'button', class: mapLens === k ? 'on' : '', 'aria-pressed': String(mapLens === k), onclick: () => { mapLens = k; mapSel = null; renderPat(); }}, l))),
+      el('span', {class:'note'}, 'Drag to rotate, scroll to zoom, select a node. Ringed nodes are people; dashed red rings hold restricted entries.')),
+    el('div', {class:'mapwrap'}, drawMap3d(mapGraph), el('div', {id:'mapSide', class:'side'})));
+  renderMapSide();
 }
 const hourName = h => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour: 'numeric'});
 function renderPatterns() {
