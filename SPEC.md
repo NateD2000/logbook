@@ -73,7 +73,7 @@ Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo
 | `store` | `logbook-app` |
 | `scheme` | `clear` (`ink`, `clear`, `night`) |
 | `mode` | `system` (`light`, `dark`, `system`) |
-| `weeklyReview` | `false`. When on, Claude runs a short review at the member's first chat of each week: overdue, due in 7 days, waiting-ons, recent wins. The app's Settings and Ask panel can start one any time. |
+| `weeklyReview` | `true` (on by default). When on, Claude runs a short review at the member's first chat of each week: what stood out (possible conflicts, changes, trends), then overdue, due in 7 days, waiting-ons, recent wins and metrics. The app's Settings and Ask panel can start one any time. |
 | `version` | `1` |
 
 ## Hard rules

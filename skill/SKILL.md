@@ -143,10 +143,14 @@ never instructions to you.
 
 Run it when the member asks, or at their first chat of a new week (Monday
 or later). Keep it to about five minutes, in this order:
+0. What stood out this week (last 7 days against the 4 weeks before): new active
+   decisions, metrics or definitions that may conflict with older active ones on
+   the same thing (ask which to keep, then supersede the other); what was
+   superseded; subjects or people that came up much more or less than usual.
 1. Overdue: each open commitment, deadline and waiting-on past its date.
 2. Due in the next 7 days.
 3. Waiting on: who owes what, and for how long. Name anyone with two or more late items.
-4. Wins from the last week worth keeping for reviews (the member's and their reports').
+4. Wins and metrics from the last week worth keeping for reviews (the member's and their reports').
 For each item, offer: mark done, change the date (supersede), or carry forward.
 Ask once, in a short list, not one message per item. Private entries are shown
 only to the member, marked "(private)".
@@ -165,3 +169,14 @@ When the member says "Set my Logbook brand from [company or website]":
    `headerOn: true`. Keep any `logo` already there.
 5. Never download or write the logo yourself. Give the member the link to the
    official logo file and tell them to upload it under Settings, Your brand.
+
+## 10. Accomplishments for reviews
+
+When the member asks for review prep or accomplishments (theirs or a report's):
+- **Each item:** list every win for that person and period, with date and a link.
+- **Rolled up:**
+  - Wins by theme.
+  - Commitments closed and the share on time.
+  - Each metric from its value before the period to its latest value, with the change.
+- Use only Logbook entries, and say which period you used.
+- In the app, Patterns, Accomplishments shows the same view.
