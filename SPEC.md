@@ -61,15 +61,17 @@ Setup writes this in Phase 2. In Phase 1 it is seeded by hand.
 
 | Field | Default |
 |---|---|
-| `catch` | `["commitment","decision","deadline","waiting","lesson"]` |
-| `restricted` | `["HR","Legal","Health","Pay"]`: tags that keep an entry private to the member (member can add or turn off) |
+| `catch` | `["commitment","decision","deadline","waiting","lesson","metric","definition","win"]` |
+| `catchExtra` | `[]`: the member's own ideas of what to offer to save (free text) |
+| `restricted` | `["HR","Legal","Health","Pay"]`: tags that keep an entry private to the member. The app calls these "Private: only you"; every other tag is "Shareable". The member drags tags between the two. |
+| `restrictedOff` | Tags moved from Private to Shareable |
 | `neverSave` | `[]`: topics Claude never offers at all (member adds) |
 | `ask` | `balanced` (`quiet`, `balanced`, `eager`) |
 | `stopAsking` | `[]` (types the member muted from a save card) |
 | `store` | `logbook-app` |
 | `scheme` | `clear` (`ink`, `clear`, `night`) |
 | `mode` | `system` (`light`, `dark`, `system`) |
-| `weeklyReview` | `false` |
+| `weeklyReview` | `false`. When on, Claude runs a short review at the member's first chat of each week: overdue, due in 7 days, waiting-ons, recent wins. The app's Settings and Ask panel can start one any time. |
 | `version` | `1` |
 
 ## Hard rules

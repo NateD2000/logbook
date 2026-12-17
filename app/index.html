@@ -44,16 +44,36 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .tag{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--so);color:var(--st);font-size:12px;font-weight:600}
 .id{font:500 12px var(--mo);color:var(--mu)}
 .list{display:flex;flex-direction:column}
-.item{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;border:0;border-bottom:1px solid var(--ln);background:none;text-align:left;width:100%}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;border-bottom:1px solid var(--ln)}
 .item:hover{background:var(--sf2)}
+.open{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 4px;border:0;background:none;text-align:left;width:100%}
+.chk{width:36px;height:36px;border-radius:50%;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:16px;line-height:1}
+.chk:hover{border-color:var(--ac);color:var(--ac)}
+@media(max-width:600px){.open{grid-template-columns:minmax(0,1fr);gap:2px}.open .due{order:-1;font-size:13px}.panel{padding:14px}}
+.sec{font:600 12px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:16px 4px 6px;border-bottom:1px solid var(--ln)}
+.sec.hot{color:#C2410C}
+.ht{color:var(--mu);font-size:12px}
+#types{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}#types .chip{flex:none}
+.chip .n{opacity:.7;margin-left:4px;font-size:12px}
+.vgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px}.vgrid dt{color:var(--mu)}.vgrid dd{margin:0}
+.sgroup{display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--ln)}
+.sgroup h3{margin:0;font:700 15px/1.2 var(--hd)}
+.dfoot{position:sticky;bottom:-24px;background:var(--sf);padding:12px 0 0;margin-bottom:-4px}
+.starters{display:flex;flex-wrap:wrap;gap:8px}
+.zones{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.zones{grid-template-columns:1fr}}
+.zone{border:1px dashed var(--ln);border-radius:var(--r);padding:10px;min-height:84px;display:flex;flex-direction:column;gap:8px}
+.zone.priv{background:var(--sf2)}.zone.over{border-color:var(--ac);border-style:solid}
+.zh{font-size:13px;font-weight:600}
+.chip[draggable=true]{cursor:grab}
 .item .t{font-size:15px}
 .item.old .t{color:var(--mu);text-decoration:line-through}
 .item.done .t{color:var(--mu)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;font-size:13px;color:var(--mu)}
 .due.late{color:#C2410C;font-weight:600}
 .empty{padding:28px 8px;color:var(--mu);text-align:center}
-.chat{min-height:420px}
-.log{flex:1;display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow:auto;padding-right:4px}
+.chat{position:sticky;top:16px;align-self:start;height:calc(100vh - 32px);max-height:760px}
+.log{flex:1;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:4px}
+@media(max-width:900px){.chat{order:-1;position:static;height:auto;max-height:none}.chat .sub{display:none}.log{max-height:50vh}.log:empty{display:none}}
 .msg{padding:10px 14px;border-radius:14px;font-size:15px;white-space:pre-wrap;max-width:92%}
 .msg.me{align-self:flex-end;background:var(--sf2)}
 .msg.ai{align-self:flex-start;border:1px solid var(--ln)}
@@ -117,6 +137,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <div class="sub">Claude answers from your entries and can draft new ones. You approve every save.</div>
     </div>
     <div class="log" id="log" aria-live="polite"></div>
+    <div class="starters" id="starters"></div>
     <form id="ask" class="row" style="flex-wrap:nowrap">
       <input type="text" id="askIn" placeholder="What's overdue? What did we decide about the offsite?" autocomplete="off">
       <button class="btn pri" type="submit">Ask</button>
@@ -135,7 +156,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     </div>
     <label for="fTitle">What it is<input type="text" id="fTitle" maxlength="120" required></label>
     <label for="fWho">Who it involves (optional)<input type="text" id="fWho" maxlength="80"></label>
-    <label for="fTags">Tags, comma separated (optional). Restricted tags are added for you when the text mentions them.<input type="text" id="fTags" maxlength="200"></label>
+    <label for="fTags">Tags, comma separated (optional). Private tags (like HR or Legal) are added for you when the text mentions them.<input type="text" id="fTags" maxlength="200"></label>
     <label for="fDetail">Detail (optional)<textarea id="fDetail" maxlength="2000"></textarea></label>
     <div class="status" id="entryStatus"></div>
     <div class="row" style="justify-content:flex-end">
@@ -172,21 +193,43 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
 <dialog id="setDlg" aria-labelledby="setTitle">
   <div class="dlg">
     <h2 id="setTitle">Settings</h2>
-    <div><div class="note" style="margin-bottom:6px">Color scheme</div><div class="seg" id="sScheme" role="group" aria-label="Color scheme"></div></div>
-    <div><div class="note" style="margin-bottom:6px">Mode</div><div class="seg" id="sMode" role="group" aria-label="Light or dark mode"></div></div>
-    <div><div class="note" style="margin-bottom:6px">What Claude offers to save</div><div class="row" id="sCatch"></div></div>
-    <div><div class="note" style="margin-bottom:6px">Restricted tags: entries with these are only yours (select to turn one off)</div><div class="row" id="sNever"></div></div>
-    <label for="sOther">Add a restricted tag: type it and press Enter<input type="text" id="sOther" placeholder="e.g. M&amp;A, board matters" autocomplete="off"></label>
-    <div><div class="note" style="margin-bottom:6px">Never save: Claude never offers these at all (select to remove)</div><div class="row" id="sHard"></div></div>
-    <label for="sHardIn">Add a never-save topic: type it and press Enter<input type="text" id="sHardIn" placeholder="e.g. my health" autocomplete="off"></label>
-    <div><div class="note" style="margin-bottom:6px">How often Claude asks</div><div class="seg" id="sAsk" role="group" aria-label="How often Claude asks"></div></div>
-    <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="sWeekly"> Weekly review (off by default)</label>
-    <div><div class="note" style="margin-bottom:6px">Export everything</div>
-      <div class="row"><button class="btn sm" type="button" data-x="md">Markdown</button><button class="btn sm" type="button" data-x="csv">CSV</button><button class="btn sm" type="button" data-x="json">JSON</button></div>
+    <div class="sgroup" style="border-top:0;padding-top:0">
+      <h3>Look</h3>
+      <div class="row"><div class="seg" id="sScheme" role="group" aria-label="Color scheme"></div><div class="seg" id="sMode" role="group" aria-label="Light or dark mode"></div></div>
     </div>
-    <p class="note">Your Logbook lives in this artifact's database. Only you and anyone you make an Editor can open it. Access rules are not encryption: an Editor could change them, so add Editors with care.</p>
-    <div class="status" id="setStatus"></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="setClose">Done</button></div>
+    <div class="sgroup">
+      <h3>What Claude offers to save</h3>
+      <div class="note">Claude offers, in one line, to save these when they come up in any chat. You approve every save.</div>
+      <div class="row" id="sCatch"></div>
+      <div class="note">Also watch for (your own ideas, such as vendor quotes or praise for my team). Select one to remove it.</div>
+      <div class="row" id="sExtra"></div>
+      <label for="sExtraIn">Add an idea: type it and press Enter<input type="text" id="sExtraIn" placeholder="e.g. vendor quotes" autocomplete="off"></label>
+    </div>
+    <div class="sgroup">
+      <h3>Private and shareable</h3>
+      <div class="note">Entries with a Private tag are only yours. No one you share with ever sees them, even if you give them that subject later, unless you move the tag to Shareable. Drag a tag between the boxes, or select it to move it.</div>
+      <div class="zones">
+        <div class="zone priv" id="zPriv" data-zone="priv"><div class="zh">Private: only you</div><div class="row" id="sPriv"></div></div>
+        <div class="zone" id="zShare" data-zone="share"><div class="zh">Shareable</div><div class="row" id="sShare"></div></div>
+      </div>
+      <label for="sOther">Add a private tag: type it and press Enter<input type="text" id="sOther" placeholder="e.g. M&amp;A, board matters" autocomplete="off"></label>
+      <div class="note">Never save: Claude never offers these at all. Select one to remove it.</div>
+      <div class="row" id="sHard"></div>
+      <label for="sHardIn">Add a never-save topic: type it and press Enter<input type="text" id="sHardIn" placeholder="e.g. my health" autocomplete="off"></label>
+    </div>
+    <div class="sgroup">
+      <h3>Check-ins</h3>
+      <div><div class="note" style="margin-bottom:6px">How often Claude offers to save: Quiet offers only commitments, decisions, deadlines, metrics, definitions and wins. Eager offers anything on your list.</div><div class="seg" id="sAsk" role="group" aria-label="How often Claude asks"></div></div>
+      <label style="flex-direction:row;align-items:flex-start;gap:10px;color:var(--tx);font-size:15px"><input type="checkbox" id="sWeekly" style="margin-top:4px"> <span><b>Weekly review</b><br><span class="note">The first time you chat with Claude each week, it runs a five-minute review: what's overdue, what's due this week, what you're waiting on and who's late, and any new wins worth keeping for reviews. For each item it offers to mark done, change the date or carry it forward. You can also run one here any time.</span></span></label>
+      <div class="row"><button class="btn sm" type="button" id="sReviewNow">Run a review now</button></div>
+    </div>
+    <div class="sgroup" id="sShareGroup"></div>
+    <div class="sgroup">
+      <h3>Export everything</h3>
+      <div class="row"><button class="btn sm" type="button" data-x="md">Markdown</button><button class="btn sm" type="button" data-x="csv">CSV</button><button class="btn sm" type="button" data-x="json">JSON</button></div>
+      <p class="note" style="margin:0">Your Logbook lives in this artifact's database. Only you and anyone you make an Editor can open the full Logbook. Access rules are not encryption: an Editor could change them, so add Editors with care.</p>
+    </div>
+    <div class="row dfoot" style="justify-content:space-between"><div class="status" id="setStatus"></div><button class="btn pri" type="button" id="setClose">Done</button></div>
   </div>
 </dialog>
 
@@ -196,7 +239,7 @@ const TYPES = {commitment:'Commitment',decision:'Decision',deadline:'Deadline',w
 const SCHEMES = {ink:'Ink and Paper',clear:'Clear Deck',night:'Night Watch'};
 const MODES = {light:'Light',dark:'Dark',system:'System'};
 const ASKS = {quiet:'Quiet',balanced:'Balanced',eager:'Eager'};
-const DEFAULTS = {catch:['commitment','decision','deadline','waiting','lesson','metric','definition','win'],neverSave:[],restricted:['HR','Legal','Health','Pay'],restrictedOff:[],ask:'balanced',stopAsking:[],store:'logbook-app',scheme:'clear',mode:'system',weeklyReview:false,version:1};
+const DEFAULTS = {catch:['commitment','decision','deadline','waiting','lesson','metric','definition','win'],catchExtra:[],neverSave:[],restricted:['HR','Legal','Health','Pay'],restrictedOff:[],ask:'balanced',stopAsking:[],store:'logbook-app',scheme:'clear',mode:'system',weeklyReview:false,version:1};
 const use = n => (window.claude && window.claude.use) ? window.claude.use(n) : Promise.resolve(null);
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c)); return e; };
@@ -204,7 +247,7 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const fmtDate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}); };
 const cleanId = s => /^LB-\d{4,}$/.test(String(s || '')) ? s : null;
 
-let db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
+let readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
 
 // ---------- theme ----------
 let stored = {}; try { stored = JSON.parse(localStorage.getItem('logbook-look') || '{}'); } catch (e) {}
@@ -247,32 +290,49 @@ function visible() {
     if (!$('showAll').checked && e.status !== 'active') return false;
     if (filter !== 'all' && e.type !== filter) return false;
     if (!words.length) return true;
-    const hay = [e.id, e.title, e.detail, e.who, TYPES[e.type], e.source, ...(e.tags || [])].join(' ').toLowerCase();
+    const hay = [e.title, e.detail, e.who, TYPES[e.type], e.source, ...(e.tags || [])].join(' ').toLowerCase();
     return words.every(w => hay.includes(w));
-  }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }).sort((a, b) => section(a) - section(b) || (section(a) < 2 ? a.due.localeCompare(b.due) : (b.createdAt || '').localeCompare(a.createdAt || '')));
 }
 function renderTypes() {
-  const used = new Set(entries.map(e => e.type));
-  const opts = [['all', 'All'], ...Object.entries(TYPES).filter(([k]) => used.has(k))];
-  $('types').replaceChildren(...opts.map(([k, l]) => el('button', {type:'button', class:'chip' + (filter === k ? ' on' : ''), 'aria-pressed': String(filter === k), onclick: () => { filter = k; render(); }}, l)));
+  const n = {}; for (const e of entries) if (e.status === 'active') n[e.type] = (n[e.type] || 0) + 1;
+  const opts = [['all', 'All'], ...Object.entries(TYPES).filter(([k]) => n[k])];
+  $('types').replaceChildren(...opts.map(([k, l]) => el('button', {type:'button', class:'chip' + (filter === k ? ' on' : ''), 'aria-pressed': String(filter === k), onclick: () => { filter = k; render(); }}, l, k !== 'all' ? el('span', {class:'n'}, n[k]) : null)));
+}
+const CLOSABLE = ['commitment', 'deadline', 'waiting'];
+// Sections: what needs you first (overdue, due within 7 days), then everything else newest first.
+function section(e) {
+  if (e.status !== 'active' || !e.due) return 2;
+  if (e.due < today()) return 0;
+  const wk = new Date(); wk.setDate(wk.getDate() + 7);
+  return e.due <= wk.toISOString().slice(0, 10) ? 1 : 2;
+}
+const SECTIONS = ['Overdue', 'Due in the next 7 days', 'Everything else'];
+async function markDone(id) {
+  try { await db.doc('entries/' + id).update({status: 'done', doneAt: new Date().toISOString(), reviewedAt: new Date().toISOString()}); flash('Marked done'); }
+  catch (err) { flash('Not changed: ' + (err.message || err)); }
 }
 function renderItem(e) {
   const late = e.due && e.status === 'active' && e.due < today();
-  return el('button', {type:'button', class:'item' + (e.status === 'superseded' ? ' old' : '') + (e.status === 'done' ? ' done' : ''), onclick: () => openView(e.id)},
-    el('span', {class:'id'}, e.id),
-    el('span', {}, el('span', {class:'t'}, e.title),
-      el('span', {class:'meta'}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), isRestricted(e) ? el('span', {class:'tag lock'}, 'Restricted') : null, ...(e.tags || []).map(t => el('span', {class:'id'}, '#' + t)), e.who ? el('span', {}, e.who) : null,
-        e.status === 'superseded' ? el('span', {class:'id'}, 'Superseded') : null,
-        e.status === 'done' ? el('span', {}, 'Done') : null)),
-    e.due ? el('span', {class:'due' + (late ? ' late' : '')}, (late ? 'Overdue · ' : '') + fmtDate(e.due)) : el('span'));
+  const canClose = !readOnly && e.status === 'active' && CLOSABLE.includes(e.type);
+  return el('div', {class:'item' + (e.status === 'superseded' ? ' old' : '') + (e.status === 'done' ? ' done' : '')},
+    el('button', {type:'button', class:'open', onclick: () => openView(e.id)},
+      el('span', {}, el('span', {class:'t'}, e.title),
+        el('span', {class:'meta'}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), isRestricted(e) ? el('span', {class:'tag lock'}, 'Private') : null, e.who ? el('span', {}, e.who) : null, ...(e.tags || []).filter(t => !isRestricted({tags: [t]})).map(t => el('span', {class:'ht'}, '#' + t)),
+          e.status === 'superseded' ? el('span', {}, 'Superseded') : null,
+          e.status === 'done' ? el('span', {}, 'Done') : null)),
+      e.due ? el('span', {class:'due' + (late ? ' late' : '')}, (late ? 'Overdue · ' : '') + fmtDate(e.due)) : el('span')),
+    canClose ? el('button', {type:'button', class:'chk', title:'Mark done', 'aria-label':'Mark done: ' + e.title, onclick: () => markDone(e.id)}, '✓') : el('span'));
 }
 function render() {
   renderTypes();
   const act = entries.filter(e => e.status === 'active');
   const late = act.filter(e => e.due && e.due < today()).length;
   $('count').textContent = loaded ? (entries.length ? act.length + ' active ' + (act.length === 1 ? 'entry' : 'entries') + (late ? ' · ' + late + ' overdue' : '') : 'No entries yet') : 'Opening your Logbook…';
-  const rows = visible();
-  $('list').replaceChildren(...(rows.length ? rows.map(renderItem) : [el('div', {class:'empty'}, !loaded ? 'Loading…' : entries.length ? 'Nothing matches. Try other words, or show done and superseded entries.' : 'Nothing saved yet. Claude will offer to save commitments, decisions and deadlines as they come up in your chats, or add one with New entry.')]));
+  const rows = visible(), out = [];
+  let last = -1;
+  for (const e of rows) { const s = section(e); if (s !== last && (s < 2 || last >= 0)) out.push(el('div', {class:'sec' + (s === 0 ? ' hot' : '')}, SECTIONS[s])); last = s; out.push(renderItem(e)); }
+  $('list').replaceChildren(...(rows.length ? out : [el('div', {class:'empty'}, !loaded ? 'Loading…' : entries.length ? 'Nothing matches. Try other words, or show done and superseded entries.' : 'Nothing saved yet. Claude will offer to save commitments, decisions and deadlines as they come up in your chats, or add one with New entry.')]));
 }
 $('q').addEventListener('input', render);
 $('showAll').addEventListener('change', render);
@@ -303,8 +363,8 @@ async function saveEntry(fields, supersedes) {
 $('fType').replaceChildren(...Object.entries(TYPES).map(([k, l]) => el('option', {value: k}, l)));
 function openEntry(prefill = {}, supersedes = null) {
   editing = supersedes;
-  $('entryTitle').textContent = supersedes ? 'Change ' + supersedes : 'New entry';
-  $('entryNote').textContent = supersedes ? 'Saving creates a new entry and marks ' + supersedes + ' as superseded. The old one stays in the history.' : '';
+  $('entryTitle').textContent = supersedes ? 'Change entry' : 'New entry';
+  $('entryNote').textContent = supersedes ? 'Saving creates a new entry and marks the old one as replaced. The old one stays in the history.' : '';
   $('fType').value = prefill.type || 'commitment';
   $('fTitle').value = prefill.title || '';
   $('fWho').value = prefill.who || '';
@@ -339,25 +399,27 @@ function chain(e) {
 function openView(id) {
   const e = entries.find(x => x.id === id); if (!e) return;
   viewing = id;
-  $('viewId').textContent = e.id;
+  $('viewId').textContent = isRestricted(e) ? 'Private: only you' : '';
+  $('viewId').className = isRestricted(e) ? 'tag lock' : '';
   $('viewType').textContent = TYPES[e.type] || 'Note';
   $('viewTitle').textContent = e.title;
-  $('viewMeta').replaceChildren(...[isRestricted(e) && 'Restricted: only you', e.tags && e.tags.length && 'Tags: ' + e.tags.join(', '), e.who && 'Who: ' + e.who, e.due && 'Due ' + fmtDate(e.due), 'Status: ' + e.status, e.source && el('span', {}, 'From: ', /^https:\/\//.test(e.sourceUrl || '') ? el('a', {href: e.sourceUrl, target: '_blank', rel: 'noopener'}, e.source) : e.source), e.createdAt && 'Saved ' + new Date(e.createdAt).toLocaleString()].filter(Boolean).map(t => el('span', {}, t)));
+  const when = s => new Date(s).toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const rows = [['Who', e.who], ['Due', e.due && fmtDate(e.due)], ['Status', e.status === 'done' ? 'Done' + (e.doneAt ? ' ' + when(e.doneAt) : '') : e.status === 'superseded' ? 'Replaced' : ''], ['Tags', (e.tags || []).join(', ')], ['From', e.source && (/^https:\/\//.test(e.sourceUrl || '') ? el('a', {href: e.sourceUrl, target: '_blank', rel: 'noopener'}, e.source) : e.source)], ['Saved', e.createdAt && when(e.createdAt)]].filter(r => r[1]);
+  $('viewMeta').replaceChildren(el('dl', {class:'vgrid'}, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));
   $('viewDetail').textContent = e.detail || '';
   const older = chain(e);
   const newer = e.supersededBy ? entries.find(x => x.id === e.supersededBy) : null;
   $('viewHist').replaceChildren(...(older.length || newer ? [el('div', {class:'note', style:'margin-bottom:6px'}, 'History'), el('div', {class:'hist'},
-    newer ? el('div', {}, el('span', {class:'id'}, newer.id + ' (replaces this) '), newer.title) : null,
-    older.map(o => el('div', {style:'color:var(--mu);text-decoration:line-through'}, el('span', {class:'id'}, o.id + ' '), o.title)))] : []));
-  $('viewDone').hidden = e.status !== 'active';
-  $('viewChange').hidden = e.status !== 'active';
+    newer ? el('button', {type:'button', class:'mrow', onclick: () => openView(newer.id)}, 'Replaced by: ' + newer.title) : null,
+    older.map(o => el('button', {type:'button', class:'mrow', style:'color:var(--mu);text-decoration:line-through', onclick: () => openView(o.id)}, o.title)))] : []));
+  $('viewDone').hidden = readOnly || e.status !== 'active';
+  $('viewChange').hidden = readOnly || e.status !== 'active';
   $('viewStatus').textContent = '';
   $('viewDlg').showModal();
 }
 $('viewClose').addEventListener('click', () => { viewing = null; $('viewDlg').close(); });
 $('viewDone').addEventListener('click', async () => {
-  try { await db.doc('entries/' + viewing).update({status: 'done', doneAt: new Date().toISOString(), reviewedAt: new Date().toISOString()}); $('viewDlg').close(); flash('Marked done'); viewing = null; }
-  catch (err) { $('viewStatus').textContent = 'Not changed: ' + (err.message || err); }
+  const id = viewing; $('viewDlg').close(); viewing = null; await markDone(id);
 });
 $('viewChange').addEventListener('click', () => { const e = entries.find(x => x.id === viewing); openEntry(e, viewing); });
 
@@ -372,30 +434,45 @@ function saveSettings() {
 function seg(id, opts, key) {
   $(id).replaceChildren(...Object.entries(opts).map(([k, l]) => el('button', {type:'button', class: settings[key] === k ? 'on' : '', 'aria-pressed': String(settings[key] === k), onclick: () => { settings = {...settings, [key]: k}; saveSettings(); }}, l)));
 }
+function tagChip(t, cls, onclick) { return el('button', {type:'button', class:'chip sm ' + cls, onclick}, t); }
+function moveTag(t, toPriv) {
+  const low = x => x.toLowerCase() !== t.toLowerCase(), off = settings.restrictedOff || [];
+  settings = toPriv ? {...settings, restricted: [...settings.restricted.filter(low), t], restrictedOff: off.filter(low)} : {...settings, restricted: settings.restricted.filter(low), restrictedOff: [...off.filter(low), t]};
+  saveSettings();
+}
 function renderSettings() {
   seg('sScheme', SCHEMES, 'scheme'); seg('sMode', MODES, 'mode'); seg('sAsk', ASKS, 'ask');
   $('sCatch').replaceChildren(...Object.entries(TYPES).map(([k, l]) => { const on = settings.catch.includes(k); return el('button', {type:'button', class:'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { settings = {...settings, catch: on ? settings.catch.filter(x => x !== k) : [...settings.catch, k]}; saveSettings(); }}, l); }));
-  $('sHard').replaceChildren(...settings.neverSave.map(l => el('button', {type:'button', class:'chip block', onclick: () => { settings = {...settings, neverSave: settings.neverSave.filter(x => x !== l)}; saveSettings(); }}, l)));
-  const off = settings.restrictedOff || [];
-  $('sNever').replaceChildren(...settings.restricted.concat(off).map(l => { const on = !off.includes(l); return el('button', {type:'button', class:'chip ' + (on ? 'block' : 'no'), 'aria-pressed': String(on), onclick: () => { settings = on ? {...settings, restricted: settings.restricted.filter(x => x !== l), restrictedOff: [...off, l]} : {...settings, restricted: [...settings.restricted, l], restrictedOff: off.filter(x => x !== l)}; saveSettings(); }}, l); }));
+  const extra = settings.catchExtra || [];
+  $('sExtra').replaceChildren(...(extra.length ? extra.map(l => el('button', {type:'button', class:'chip on', title:'Remove', onclick: () => { settings = {...settings, catchExtra: extra.filter(x => x !== l)}; saveSettings(); }}, l, ' ×')) : [el('span', {class:'note'}, 'None yet.')]));
+  $('sHard').replaceChildren(...(settings.neverSave.length ? settings.neverSave.map(l => el('button', {type:'button', class:'chip block', title:'Remove', onclick: () => { settings = {...settings, neverSave: settings.neverSave.filter(x => x !== l)}; saveSettings(); }}, l, ' ×')) : [el('span', {class:'note'}, 'None.')]));
+  const priv = settings.restricted, pl = priv.map(x => x.toLowerCase());
+  const share = [...new Map([...(settings.restrictedOff || []), ...entries.flatMap(e => e.tags || [])].filter(t => !pl.includes(String(t).toLowerCase())).map(t => [String(t).toLowerCase(), String(t)])).values()].sort((x, y) => x.localeCompare(y));
+  const drag = (c, t) => { c.draggable = true; c.addEventListener('dragstart', ev => ev.dataTransfer.setData('text/plain', t)); return c; };
+  $('sPriv').replaceChildren(...(priv.length ? priv.map(t => drag(tagChip(t, 'block', () => moveTag(t, false)), t)) : [el('span', {class:'note'}, 'No private tags.')]));
+  $('sShare').replaceChildren(...(share.length ? share.map(t => drag(tagChip(t, '', () => moveTag(t, true)), t)) : [el('span', {class:'note'}, 'Tags you use show up here.')]));
+  for (const c of $('sPriv').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent + ': private. Select to make shareable.');
+  for (const c of $('sShare').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent + ': shareable. Select to make private.');
   $('sWeekly').checked = !!settings.weeklyReview;
+  if (typeof renderSharing === 'function') renderSharing();
 }
-$('sOther').addEventListener('keydown', ev => {
-  if (ev.key !== 'Enter') return;
-  ev.preventDefault();
-  const v = ev.target.value.trim().slice(0, 40);
-  const all = settings.restricted.concat(settings.restrictedOff || []);
-  if (v && !all.some(x => x.toLowerCase() === v.toLowerCase())) { settings = {...settings, restricted: [...settings.restricted, v]}; saveSettings(); }
-  ev.target.value = '';
-});
-$('sHardIn').addEventListener('keydown', ev => {
-  if (ev.key !== 'Enter') return;
-  ev.preventDefault();
-  const v = ev.target.value.trim().slice(0, 40);
-  if (v && !settings.neverSave.some(x => x.toLowerCase() === v.toLowerCase())) { settings = {...settings, neverSave: [...settings.neverSave, v]}; saveSettings(); }
-  ev.target.value = '';
-});
+for (const z of [$('zPriv'), $('zShare')]) {
+  z.addEventListener('dragover', ev => { ev.preventDefault(); z.classList.add('over'); });
+  z.addEventListener('dragleave', () => z.classList.remove('over'));
+  z.addEventListener('drop', ev => { ev.preventDefault(); z.classList.remove('over'); const t = ev.dataTransfer.getData('text/plain'); if (t) moveTag(t, z.dataset.zone === 'priv'); });
+}
+function addOnEnter(id, key) {
+  $(id).addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    const v = ev.target.value.trim().slice(0, 40), list = settings[key] || [];
+    if (v && !list.some(x => x.toLowerCase() === v.toLowerCase())) { if (key === 'restricted') moveTag(v, true); else { settings = {...settings, [key]: [...list, v]}; saveSettings(); } }
+    ev.target.value = '';
+  });
+}
+addOnEnter('sOther', 'restricted'); addOnEnter('sHardIn', 'neverSave'); addOnEnter('sExtraIn', 'catchExtra');
 $('sWeekly').addEventListener('change', ev => { settings = {...settings, weeklyReview: ev.target.checked}; saveSettings(); });
+$('sReviewNow').addEventListener('click', () => { $('setDlg').close(); askNow(REVIEW_PROMPT); });
 // PATTERNS-START
 // Pure: turns entries into the three Patterns views. now is a Date; hours are local.
 function patterns(list, now) {
@@ -527,7 +604,7 @@ function renderMapSide() {
   const g = mapGraph; if (!g) return;
   const n = g.nodes.find(x => x.id === mapSel);
   $('mapSide').replaceChildren(n
-    ? el('div', {class:'stack2'}, el('div', {class:'row'}, el('span', {class:'dot', style:'background:' + colorOf(n.cluster)}), el('h3', {}, n.label), n.restricted ? el('span', {class:'tag lock'}, 'Restricted') : null, el('button', {type:'button', class:'btn ghost sm', onclick: () => selectNode(null)}, 'Clear')),
+    ? el('div', {class:'stack2'}, el('div', {class:'row'}, el('span', {class:'dot', style:'background:' + colorOf(n.cluster)}), el('h3', {}, n.label), n.restricted ? el('span', {class:'tag lock'}, 'Private') : null, el('button', {type:'button', class:'btn ghost sm', onclick: () => selectNode(null)}, 'Clear')),
         el('div', {class:'note'}, n.count + ' entr' + (n.count === 1 ? 'y' : 'ies') + (n.kind === 'person' ? ' involving this person' : ' on this subject') + '. Select one to open it.'),
         ...n.entries.map(id => entries.find(e => e.id === id)).filter(Boolean).slice(0, 12).map(e => el('button', {type:'button', class:'mrow', onclick: () => { $('patDlg').close(); openView(e.id); }}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), ' ', e.title)))
     : el('div', {class:'stack2'}, el('h3', {}, g.clusters.length + ' clusters'),
@@ -559,7 +636,7 @@ function renderPatterns() {
   $('patBody').replaceChildren(
     el('div', {class:'note'}, 'From when you saved each entry, in your time zone. Superseded entries are left out.'),
     el('h3', {}, 'Rhythm'), heat,
-    el('div', {class:'note'}, p.peaks.length ? 'Peaks: ' + p.peaks.map(x => (TYPES[x.type] || x.type) + ' around ' + hourName(x.hour)).join(', ') + '.' : 'Not enough entries per type for peaks yet.'),
+    el('div', {class:'note'}, p.peaks.length ? 'Peaks: ' + Object.entries(p.peaks.reduce((m, x) => ((m[x.hour] ||= []).push(TYPES[x.type] || x.type), m), {})).map(([h, ts]) => hourName(+h) + ' for ' + ts.join(', ')).join('; ') + '.' : 'Not enough entries per type for peaks yet.'),
     el('h3', {}, 'Follow-through'),
     el('div', {}, f.total ? f.done + ' of ' + f.total + ' commitments done' + (f.onTime ? ', ' + f.onTime + ' on time' : '') + '. ' + (f.late ? f.late + ' past due and still open.' : 'None past due.') : 'No commitments yet.'),
     ...f.lateBy.map(([who, n]) => el('div', {class:'prow'}, el('span', {}, who), el('div', {class:'bar', style:'width:' + (100 * n / f.late) + '%'}), el('span', {}, n + ' late'))),
@@ -599,7 +676,7 @@ function draftCard(f) {
   const sup = cleanId(f.supersedes) && entries.some(e => e.id === f.supersedes && e.status === 'active') ? f.supersedes : null;
   const st = el('div', {class:'status'});
   const card = el('div', {class:'card'},
-    el('div', {class:'row'}, el('span', {class:'tag'}, TYPES[fields.type]), el('span', {class:'id'}, sup ? 'Replace "' + (entries.find(x => x.id === sup) || {}).title + '"?' : 'Save to Logbook?'), isRestricted({tags: autoTag(fields)}) ? el('span', {class:'tag lock'}, 'Restricted') : null),
+    el('div', {class:'row'}, el('span', {class:'tag'}, TYPES[fields.type]), el('span', {class:'id'}, sup ? 'Replace "' + (entries.find(x => x.id === sup) || {}).title + '"?' : 'Save to Logbook?'), isRestricted({tags: autoTag(fields)}) ? el('span', {class:'tag lock'}, 'Private') : null),
     el('div', {}, fields.title), fields.who || fields.due ? el('div', {class:'meta'}, [fields.who, fields.due && 'Due ' + fmtDate(fields.due)].filter(Boolean).join(' · ')) : null,
     el('div', {class:'row'},
       el('button', {type:'button', class:'btn pri sm', onclick: async ev => { ev.target.disabled = true; st.textContent = 'Saving…'; try { const e = await saveEntry(fields, sup); card.replaceChildren(el('div', {class:'note'}, 'Saved' + ': ' + e.title)); } catch (err) { ev.target.disabled = false; st.textContent = 'Not saved: ' + (err.message || err); } }}, 'Save'),
@@ -611,7 +688,7 @@ function draftCard(f) {
 const brief = e => ({id: e.id, type: e.type, title: e.title, who: e.who || undefined, due: e.due || undefined, status: e.status, supersededBy: e.supersededBy || undefined, source: e.source || undefined, sourceUrl: e.sourceUrl || undefined, tags: e.tags && e.tags.length ? e.tags : undefined, restricted: isRestricted(e) || undefined, detail: e.detail ? e.detail.slice(0, 400) : undefined, saved: (e.createdAt || '').slice(0, 10)});
 const TOOLS = [
   {name: 'search_entries', description: 'Search the Logbook. Returns matching entries (newest first). Call with an empty query to list everything. Search before saying anything is missing.', inputSchema: {type:'object', properties: {query: {type:'string'}, type: {type:'string', enum: Object.keys(TYPES)}, include_inactive: {type:'boolean'}}},
-    execute: ({query = '', type, include_inactive}) => { const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2); const scored = entries.filter(e => (include_inactive || e.status === 'active') && (!type || e.type === type)).map(e => { const hay = [e.id, e.title, e.detail, e.who, e.type, ...(e.tags || [])].join(' ').toLowerCase(); return [words.filter(w => hay.includes(w)).length, e]; }).filter(([n]) => !words.length || n > 0); scored.sort((a, b) => b[0] - a[0] || (b[1].createdAt || '').localeCompare(a[1].createdAt || '')); return {count: scored.length, entries: scored.slice(0, 40).map(([, e]) => brief(e))}; }},
+    execute: ({query = '', type, include_inactive}) => { const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2); const scored = entries.filter(e => (include_inactive || e.status === 'active') && (!type || e.type === type)).map(e => { const hay = [e.title, e.detail, e.who, e.type, ...(e.tags || [])].join(' ').toLowerCase(); return [words.filter(w => hay.includes(w)).length, e]; }).filter(([n]) => !words.length || n > 0); scored.sort((a, b) => b[0] - a[0] || (b[1].createdAt || '').localeCompare(a[1].createdAt || '')); return {count: scored.length, entries: scored.slice(0, 40).map(([, e]) => brief(e))}; }},
   {name: 'draft_entry', description: 'Show the member a save card for a new entry. Nothing is saved until they tap Save. To change an existing entry, pass its id as supersedes; never edit in place.', inputSchema: {type:'object', required: ['type','title'], properties: {type: {type:'string', enum: Object.keys(TYPES)}, title: {type:'string'}, who: {type:'string'}, due: {type:'string', description:'YYYY-MM-DD'}, detail: {type:'string'}, tags: {type:'array', items: {type:'string'}}, supersedes: {type:'string'}}},
     execute: f => { const never = settings.neverSave.map(x => x.toLowerCase()); const hay = [f.title, f.detail, ...(f.tags || [])].join(' ').toLowerCase(); const hit = never.find(n => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(hay)); if (hit) throw new Error('Refused: this touches "' + hit + '", which the member never saves.'); draftCard(f); return {shown: true, note: 'The member decides. Do not say it was saved.'}; }}
 ];
@@ -626,14 +703,19 @@ function system() {
     'Metrics hold a name and value in the title and how it is calculated in detail; the newest unsuperseded one is current. Definitions hold a term and its meaning. Wins hold an accomplishment and whose it is (who, blank means the member). For review prep, list wins for that person and period, grouped by theme. ' +
     'If the member tells you something worth keeping, or asks to change an entry, call draft_entry; the member approves every save, and changes supersede the old entry rather than edit it. ' +
     'Never draft anything about these never-save topics: ' + (settings.neverSave.join(', ') || 'none') + '. Tag entries about ' + settings.restricted.join(', ') + ' with that tag; they stay private to the member. Never delete anything. ' +
+    (settings.catchExtra && settings.catchExtra.length ? 'The member also wants these saved when they come up: ' + settings.catchExtra.join(', ') + '. ' : '') +
     'Keep answers short and plain, in full sentences. No markdown headings.';
 }
+const REVIEW_PROMPT = 'Run my weekly review: what is overdue, what is due in the next 7 days, what I am waiting on and from whom, and any wins from the last week. Then offer to mark done, change the date or carry forward each item.';
+const STARTERS = [['What needs me this week?', 'What is overdue or due in the next 7 days?'], ['What am I waiting on?', 'What am I waiting on, from whom, and how long?'], ['Run my weekly review', REVIEW_PROMPT], ['Prep me for a 1:1', 'I have a 1:1 coming up. Ask me who with, then pull their person notes, open commitments both ways and recent decisions.']];
+function renderStarters() { $('starters').replaceChildren(...($('log').children.length ? [] : STARTERS.map(([l, q]) => el('button', {type:'button', class:'chip sm', onclick: () => askNow(q)}, l)))); }
+function askNow(q) { $('askIn').value = q; $('ask').requestSubmit(); }
 $('ask').addEventListener('submit', async ev => {
   ev.preventDefault();
   const q = $('askIn').value.trim(); if (!q || busy) return;
   if (!sample) sample = await use('sample').catch(() => null);
   if (!sample) { $('askStatus').textContent = 'Asking Claude is not available in this view.'; return; }
-  busy = true; $('askIn').value = ''; addMsg('me', q);
+  busy = true; $('askIn').value = ''; addMsg('me', q); renderStarters();
   history.push({role: 'user', content: q});
   const msgs = history.slice(-12).map((m, i) => i === 0 && m.role === 'user' ? {role: 'user', content: system() + '\n\nMember: ' + m.content} : m);
   if (msgs[0].role !== 'user') msgs.shift();
@@ -651,7 +733,7 @@ $('ask').addEventListener('submit', async ev => {
 
 // ---------- load ----------
 function flash(t) { $('askStatus').textContent = t; setTimeout(() => { if ($('askStatus').textContent === t) $('askStatus').textContent = ''; }, 4000); }
-render();
+render(); renderStarters();
 (async () => {
   db = await use('db').catch(() => null);
   if (!db) { loaded = true; $('count').textContent = 'Sign in to Claude to open your Logbook.'; $('list').replaceChildren(el('div', {class:'empty'}, 'Your Logbook could not load here. Open it from claude.ai while signed in.')); return; }
