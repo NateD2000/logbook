@@ -113,3 +113,20 @@ Use the test copy and a second account in your organization.
 | WR2 | Accomplishments, This year, Everyone | 5 wins; Hiring pipeline 42 → 51 (+9) |
 | WR3 | Accomplishments, Priya | Only Priya's win |
 | WR4 | Draft review write-up with Claude | A grouped write-up that links each entry |
+
+## Full setup walk-through (added 2026-12-17)
+
+Run in a fresh Claude chat with the updated skill. Use a test principal account if you have one.
+
+| # | Do | Expect |
+|---|----|--------|
+| SU1 | "Set up my Logbook" | Claude asks: (1) just mine, (2) mine plus a shared Team Logbook; recommends 2 |
+| SU2 | Pick 2 | You already have a personal Logbook, so Claude goes straight to the Team questions: name, who, what to share automatically |
+| SU3 | Answer: decisions and wins, plus the subject board | Summary in one line, then "Set it up?" |
+| SU4 | Yes | A new "<name> Team Logbook" link; your Logbook's Settings, Team Logbook shows the link, Decision and Win on, board on |
+| SU5 | Follow the sharing steps | Principal opens it and sees "You are an owner" |
+| SU6 | In chat: "We decided to move the offsite to March" | Save card says it also goes to the Team Logbook; after yes, it is in both |
+| SU7 | In chat: a decision tagged HR | Saved to your Logbook only; Claude says Private is never copied |
+| SU8 | In your Logbook, open an entry, Send to Team; then in chat "Sync my Team Logbook" | It appears in the Team Logbook; the button shows In Team Logbook |
+| SU9 | Settings, Create a color scheme: navy background, light text, orange main color | Live preview; Save; listed next to the built-in schemes |
+| SU10 | Patterns, Accomplishments, Custom, pick a range | Only wins inside the range |

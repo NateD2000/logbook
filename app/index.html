@@ -53,6 +53,7 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .sec{font:600 12px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:16px 4px 6px;border-bottom:1px solid var(--ln)}
 .sec.hot{color:#C2410C}
 .ht{color:var(--mu);font-size:12px}
+#csEdit{border:1px solid var(--ln);border-radius:var(--r);padding:12px;margin-top:8px}
 ol.steps{margin:8px 0;padding-left:22px}ol.steps li{margin-bottom:8px}
 #types{flex-wrap:wrap;gap:6px}@media(max-width:600px){#types{gap:4px}#types .chip{min-height:32px;padding:0 10px;font-size:13px}}
 .chip .n{opacity:.7;margin-left:4px;font-size:12px}
@@ -194,6 +195,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="status" id="viewStatus"></div>
     <div class="row" style="justify-content:flex-end">
       <button class="btn" type="button" id="viewClose">Close</button>
+      <button class="btn" type="button" id="viewTeam" hidden>Send to Team</button>
       <button class="btn" type="button" id="viewDone">Mark done</button>
       <button class="btn pri" type="button" id="viewChange">Change</button>
     </div>
@@ -228,6 +230,28 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="sgroup" style="border-top:0;padding-top:0">
       <h3>Look</h3>
       <div class="row"><div class="seg" id="sScheme" role="group" aria-label="Color scheme"></div><div class="seg" id="sMode" role="group" aria-label="Light or dark mode"></div></div>
+      <div class="row"><button class="btn sm" type="button" id="csNew">Create a color scheme</button><span class="note" id="csModeNote"></span></div>
+      <div id="csEdit" hidden>
+        <label for="csName">Scheme name<input type="text" id="csName" maxlength="24" autocomplete="off" placeholder="e.g. Navy"></label>
+        <div class="row" style="gap:16px">
+          <label class="row" style="gap:8px;align-items:center"><input type="color" id="csBg" value="#F4F6F8"> Background</label>
+          <label class="row" style="gap:8px;align-items:center"><input type="color" id="csTx" value="#0F172A"> Text</label>
+          <label class="row" style="gap:8px;align-items:center"><input type="color" id="csAc" value="#0F766E"> Main color</label>
+        </div>
+        <div class="note">The preview is live. A dark background makes a dark scheme. Cards, lines and soft colors are mixed from these three.</div>
+        <div class="status" id="csWarn" role="status"></div>
+        <div class="row"><button class="btn pri sm" type="button" id="csSave">Save scheme</button><button class="btn sm" type="button" id="csCancel">Cancel</button><button class="btn sm" type="button" id="csDelete" hidden>Delete this scheme</button></div>
+      </div>
+    </div>
+    <div class="sgroup" id="sTeamLink" hidden>
+      <h3>Team Logbook</h3>
+      <div class="note">If you also keep a shared Team Logbook (you, your principal and anyone else), paste its link here. Claude then copies what you choose below into it when it saves to your Logbook, and you can send any entry with Send to Team. Private subjects are never copied.</div>
+      <label for="tlUrl">Team Logbook link<input type="url" id="tlUrl" placeholder="https://claude.ai/artifact/…" autocomplete="off"></label>
+      <div class="note"><b>Copy these kinds automatically</b></div>
+      <div class="row" id="tlTypes"></div>
+      <div class="note"><b>And anything with these subjects</b> (Shareable only)</div>
+      <div class="row" id="tlTags"></div>
+      <div class="note" id="tlOut"></div>
     </div>
     <div class="sgroup" id="sBrandGroup">
       <h3>Your brand</h3>
@@ -294,7 +318,7 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const fmtDate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}); };
 const cleanId = s => /^LB-\d{4,}$/.test(String(s || '')) ? s : null;
 
-let team = false, teamOwner = false, teamCfg = {}, myId = null, requests = {}, readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
+let outbox = {ids: []}, csEditing = null, team = false, teamOwner = false, teamCfg = {}, myId = null, requests = {}, readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
 
 // ---------- theme ----------
 // BRAND-START
@@ -303,6 +327,21 @@ const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) 
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
 // Black or white, whichever reads better on the color.
 const inkOn = h => contrast(h, '#FFFFFF') >= contrast(h, '#111111') ? '#FFFFFF' : '#111111';
+// A custom scheme is three colors; the rest is mixed from them. Light or dark follows the background.
+function schemeVars(c) {
+  if (!c || !hexOk(c.bg) || !hexOk(c.tx) || !hexOk(c.ac)) return null;
+  const dark = lum(c.bg) < .2, mix = (a, b, n) => 'color-mix(in srgb, ' + a + ' ' + n + '%, ' + b + ')';
+  return {'--bg': c.bg, '--sf': dark ? mix('#ffffff', c.bg, 5) : mix('#ffffff', c.bg, 70), '--sf2': mix(c.tx, c.bg, 6), '--tx': c.tx, '--mu': mix(c.tx, c.bg, 65), '--ln': mix(c.tx, c.bg, 14),
+    '--ac': c.ac, '--on': inkOn(c.ac), '--so': mix(c.ac, c.bg, 20), '--st': mix(c.ac, c.tx, 55), 'color-scheme': dark ? 'dark' : 'light'};
+}
+// Problems with a custom scheme, in plain words; empty when it reads well.
+function schemeIssues(c) {
+  const out = [];
+  if (!c || !hexOk(c.bg) || !hexOk(c.tx) || !hexOk(c.ac)) return ['Pick all three colors.'];
+  if (contrast(c.tx, c.bg) < 4.5) out.push('Text is hard to read on the background (' + contrast(c.tx, c.bg).toFixed(1) + ':1, needs 4.5).');
+  if (contrast(c.ac, c.bg) < 3) out.push('The main color is hard to see on the background (' + contrast(c.ac, c.bg).toFixed(1) + ':1, needs 3).');
+  return out;
+}
 // BRAND-END
 let brand = {};
 function applyBrand(dark) {
@@ -319,12 +358,17 @@ function applyBrand(dark) {
 let stored = {}; try { stored = JSON.parse(localStorage.getItem('logbook-look') || '{}'); } catch (e) {}
 const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {
-  const scheme = SCHEMES[settings.scheme] ? settings.scheme : 'clear';
+  const custom = (settings.customSchemes || []).find(c => 'custom:' + c.id === settings.scheme), cv = schemeVars(custom);
+  const scheme = cv ? 'clear' : SCHEMES[settings.scheme] ? settings.scheme : 'clear';
   const vt = document.documentElement.dataset.theme;
-  const dark = settings.mode === 'dark' || (settings.mode !== 'light' && (vt ? vt === 'dark' : !!(mq && mq.matches)));
+  let dark = settings.mode === 'dark' || (settings.mode !== 'light' && (vt ? vt === 'dark' : !!(mq && mq.matches)));
+  if (cv) dark = cv['color-scheme'] === 'dark';
   document.body.className = 't-' + scheme + '-' + (dark ? 'dark' : 'light');
+  for (const k of ['--bg', '--sf', '--sf2', '--tx', '--mu', '--ln', 'color-scheme']) document.body.style.removeProperty(k);
+  if (cv) for (const [k, v] of Object.entries(cv)) document.body.style.setProperty(k, v);
   applyBrand(dark);
-  try { localStorage.setItem('logbook-look', JSON.stringify({scheme, mode: settings.mode})); } catch (e) {}
+  if (cv && !hexOk(brand.accent)) for (const k of ['--ac', '--on', '--so', '--st']) document.body.style.setProperty(k, cv[k]);
+  try { localStorage.setItem('logbook-look', JSON.stringify({scheme: cv ? 'clear' : scheme, mode: settings.mode})); } catch (e) {}
 }
 if (stored.scheme) settings.scheme = stored.scheme;
 if (stored.mode) settings.mode = stored.mode;
@@ -518,6 +562,9 @@ function openView(id) {
   $('viewHist').replaceChildren(...(older.length || newer ? [el('div', {class:'note', style:'margin-bottom:6px'}, 'History'), el('div', {class:'hist'},
     newer ? el('button', {type:'button', class:'mrow', onclick: () => openView(newer.id)}, 'Replaced by: ' + newer.title) : null,
     older.map(o => el('button', {type:'button', class:'mrow', style:'color:var(--mu);text-decoration:line-through', onclick: () => openView(o.id)}, o.title)))] : []));
+  const linked = !team && !readOnly && /^https:\/\/claude\.ai\/artifact\//.test((settings.teamLink || {}).url || ''), queued = (outbox.ids || []).includes(e.id);
+  $('viewTeam').hidden = !linked || isRestricted(e) || e.status === 'superseded';
+  $('viewTeam').disabled = queued || !!e.teamCopy; $('viewTeam').textContent = e.teamCopy ? 'In Team Logbook' : queued ? 'Waiting for Claude to copy' : 'Send to Team';
   $('viewDone').hidden = readOnly || e.status !== 'active';
   $('viewChange').hidden = readOnly || e.status !== 'active';
   $('viewStatus').textContent = '';
@@ -531,8 +578,8 @@ $('viewChange').addEventListener('click', () => { const e = entries.find(x => x.
 
 // ---------- settings ----------
 let setTimer = null;
-function saveSettings() {
-  applyTheme(); renderSettings();
+function saveSettings(quiet) {
+  applyTheme(); if (!quiet) renderSettings();
   if (!db) return;
   clearTimeout(setTimer);
   setTimer = setTimeout(async () => { try { await db.doc('meta/settings').set(settings); $('setStatus').textContent = 'Saved'; } catch (err) { $('setStatus').textContent = 'Not saved: ' + (err.message || err); } }, 400);
@@ -549,7 +596,7 @@ function moveTag(t, toPriv) {
   saveSettings();
 }
 function renderSettings() {
-  seg('sScheme', SCHEMES, 'scheme'); seg('sMode', MODES, 'mode'); seg('sAsk', ASKS, 'ask');
+  seg('sScheme', {...SCHEMES, ...Object.fromEntries((settings.customSchemes || []).map(c => ['custom:' + c.id, c.name]))}, 'scheme'); renderCustom(); renderTeamLink(); seg('sMode', MODES, 'mode'); seg('sAsk', ASKS, 'ask');
   $('sCatch').replaceChildren(...Object.entries(TYPES).map(([k, l]) => { const on = settings.catch.includes(k); return el('button', {type:'button', class:'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { settings = {...settings, catch: on ? settings.catch.filter(x => x !== k) : [...settings.catch, k]}; saveSettings(); }}, l); }));
   const extra = settings.catchExtra || [];
   $('sExtra').replaceChildren(...(extra.length ? extra.map(l => el('button', {type:'button', class:'chip on', title:'Remove', onclick: () => { settings = {...settings, catchExtra: extra.filter(x => x !== l)}; saveSettings(); }}, l, ' ×')) : [el('span', {class:'note'}, 'None yet.')]));
@@ -923,16 +970,18 @@ function renderWeek() {
     ...sec('Wins and metrics this week', null, [...w.wins, ...w.metrics].map(e => linkRow(e, e.who || '')), 'None logged this week.'),
     el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri', onclick: () => { $('patDlg').close(); askNow(REVIEW_PROMPT); }}, 'Run the full review with Claude')));
 }
-const PERIODS = {week: ['This week', 7], quarter: ['Last 90 days', 90], year: ['This year', 0], all: ['All time', -1]};
-function periodStart(k, now) { const [, d] = PERIODS[k]; return d > 0 ? now.getTime() - d * 864e5 : d === 0 ? new Date(now.getFullYear(), 0, 1).getTime() : 0; }
+const PERIODS = {week: ['This week', 7], quarter: ['Last 90 days', 90], year: ['This year', 0], all: ['All time', -1], custom: ['Custom', null]};
+let winFrom = '', winTo = '';
+function periodStart(k, now) { if (k === 'custom') return winFrom ? new Date(winFrom + 'T00:00').getTime() : 0; const [, d] = PERIODS[k]; return d > 0 ? now.getTime() - d * 864e5 : d === 0 ? new Date(now.getFullYear(), 0, 1).getTime() : 0; }
 function renderWins() {
-  const now = new Date(), r = accomplishments(entries, periodStart(winPeriod, now), now.getTime(), winWho);
+  const now = new Date(), end = winPeriod === 'custom' && winTo ? new Date(winTo + 'T23:59:59').getTime() : now.getTime(), r = accomplishments(entries, periodStart(winPeriod, now), end, winWho);
   const names = [...new Set(entries.filter(e => e.type === 'win' && e.who).map(e => e.who))].sort();
   const seg = (opts, cur, set, label) => el('div', {class:'seg', role:'group', 'aria-label': label}, ...opts.map(([k, l]) => el('button', {type:'button', class: cur === k ? 'on' : '', 'aria-pressed': String(cur === k), onclick: () => { set(k); renderWins(); }}, l)));
   const whoLabel = winWho === '' ? 'everyone' : winWho === 'me' ? 'you' : winWho, maxT = Math.max(1, ...r.themes.map(t => t[1]));
-  const prompt = 'Draft ' + (winWho === 'me' || winWho === '' ? 'my' : winWho + "'s") + ' accomplishments for a performance review, ' + PERIODS[winPeriod][0].toLowerCase() + ': group wins by theme with dates, show each metric from its starting to latest value, and count commitments closed and on time. Use only Logbook entries and link each one.';
+  const prompt = 'Draft ' + (winWho === 'me' || winWho === '' ? 'my' : winWho + "'s") + ' accomplishments for a performance review, ' + (winPeriod === 'custom' ? 'from ' + (winFrom || 'the start') + ' to ' + (winTo || 'today') : PERIODS[winPeriod][0].toLowerCase()) + ': group wins by theme with dates, show each metric from its starting to latest value, and count commitments closed and on time. Use only Logbook entries and link each one.';
   $('patBody').replaceChildren(
     el('div', {class:'row', style:'justify-content:space-between'}, seg(Object.entries(PERIODS).map(([k, [l]]) => [k, l]), winPeriod, k => winPeriod = k, 'Period'), seg([['', 'Everyone'], ['me', 'You'], ...names.map(n => [n, n])], winWho, k => winWho = k, 'Whose')),
+    ...(winPeriod === 'custom' ? [el('div', {class:'row'}, el('label', {class:'row', style:'gap:6px;align-items:center'}, 'From', el('input', {type:'date', value: winFrom, max: winTo || undefined, onchange: ev => { winFrom = ev.target.value; renderWins(); }})), el('label', {class:'row', style:'gap:6px;align-items:center'}, 'To', el('input', {type:'date', value: winTo, min: winFrom || undefined, onchange: ev => { winTo = ev.target.value; renderWins(); }})), el('span', {class:'note'}, 'Leave To empty for today.'))] : []),
     el('div', {class:'tiles'}, el('div', {class:'tile'}, el('b', {}, String(r.wins.length)), 'wins'), el('div', {class:'tile'}, el('b', {}, String(r.closed)), 'commitments closed'), el('div', {class:'tile'}, el('b', {}, r.closed ? Math.round(100 * r.onTime / r.closed) + '%' : '-'), 'on time'), el('div', {class:'tile'}, el('b', {}, String(r.metrics.length)), 'metrics tracked')),
     el('h3', {}, 'By theme'), ...(r.themes.length ? r.themes.map(([t, n]) => el('div', {class:'prow'}, el('span', {}, t), el('div', {class:'bar', style:'width:' + (100 * n / maxT) + '%'}), el('span', {}, n + (n > 1 ? ' wins' : ' win')))) : [el('div', {class:'note'}, 'No wins for ' + whoLabel + ' in this period.')]),
     ...(winWho === '' && r.people.length > 1 ? [el('div', {class:'note'}, 'By person: ' + r.people.map(([p, n]) => (p || 'You') + ' ' + n).join(', '))] : []),
@@ -1051,6 +1100,55 @@ $('ask').addEventListener('submit', async ev => {
 // ---------- load ----------
 function flash(t) { $('askStatus').textContent = t; setTimeout(() => { if ($('askStatus').textContent === t) $('askStatus').textContent = ''; }, 4000); }
 render(); renderStarters();
+// ---------- custom schemes ----------
+function csRead() { return {bg: $('csBg').value, tx: $('csTx').value, ac: $('csAc').value}; }
+function csPreview() { const c = csRead(), iss = schemeIssues(c); $('csWarn').textContent = iss.join(' '); const keep = settings; settings = {...settings, customSchemes: [...(settings.customSchemes || []).filter(x => x.id !== '_p'), {id: '_p', name: 'Preview', ...c}], scheme: 'custom:_p'}; applyTheme(); settings = keep; }
+function renderCustom() {
+  const cur = (settings.customSchemes || []).find(c => 'custom:' + c.id === settings.scheme);
+  $('csModeNote').textContent = cur ? 'Custom schemes set their own light or dark from the background.' : '';
+  $('csNew').textContent = cur ? 'Edit "' + cur.name + '"' : 'Create a color scheme';
+}
+$('csNew').addEventListener('click', () => {
+  const cur = (settings.customSchemes || []).find(c => 'custom:' + c.id === settings.scheme), cs = getComputedStyle(document.body);
+  const hex = v => { const m = String(v).match(/\d+/g); return m && m.length >= 3 ? '#' + m.slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('') : '#000000'; };
+  const probe = k => { const d = el('div', {style: 'color:var(' + k + ')'}); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return hex(c); };
+  csEditing = cur ? cur.id : null;
+  $('csName').value = cur ? cur.name : ''; $('csBg').value = cur ? cur.bg : probe('--bg'); $('csTx').value = cur ? cur.tx : probe('--tx'); $('csAc').value = cur ? cur.ac : probe('--ac');
+  $('csDelete').hidden = !cur; $('csEdit').hidden = false; csPreview();
+});
+for (const id of ['csBg', 'csTx', 'csAc']) $(id).addEventListener('input', csPreview);
+$('csCancel').addEventListener('click', () => { $('csEdit').hidden = true; applyTheme(); });
+$('csSave').addEventListener('click', () => {
+  const c = csRead(), name = $('csName').value.trim().slice(0, 24);
+  if (!name) { $('csWarn').textContent = 'Name the scheme first.'; return; }
+  if (schemeIssues(c).length) { $('csWarn').textContent = schemeIssues(c).join(' ') + ' Adjust the colors to save.'; return; }
+  const id = csEditing || Date.now().toString(36), list = (settings.customSchemes || []).filter(x => x.id !== id && x.id !== '_p');
+  if (!csEditing && list.length >= 8) { $('csWarn').textContent = 'You can keep up to 8 schemes. Delete one first.'; return; }
+  settings = {...settings, customSchemes: [...list, {id, name, ...c}], scheme: 'custom:' + id};
+  $('csEdit').hidden = true; saveSettings();
+});
+$('csDelete').addEventListener('click', () => { settings = {...settings, customSchemes: (settings.customSchemes || []).filter(x => x.id !== csEditing), scheme: 'clear'}; $('csEdit').hidden = true; saveSettings(); });
+// ---------- link to a Team Logbook (personal Logbook only) ----------
+function renderTeamLink() {
+  const g = $('sTeamLink'); g.hidden = team || readOnly; if (g.hidden) return;
+  const tl = settings.teamLink || {}, types = tl.types || [], tags = tl.tags || [], priv = settings.restricted.map(x => x.toLowerCase());
+  if (document.activeElement !== $('tlUrl')) $('tlUrl').value = tl.url || '';
+  const set = next => { settings = {...settings, teamLink: {...(settings.teamLink || {}), ...next}}; saveSettings(); };
+  $('tlTypes').replaceChildren(...Object.entries(TYPES).filter(([k]) => k !== 'note').map(([k, l]) => el('button', {type:'button', class:'chip sm' + (types.includes(k) ? ' on' : ''), 'aria-pressed': String(types.includes(k)), onclick: () => set({types: types.includes(k) ? types.filter(x => x !== k) : [...types, k]})}, l)));
+  const pool = [...new Set(entries.flatMap(e => e.tags || []))].filter(t => !priv.includes(String(t).toLowerCase())).sort((a, b) => a.localeCompare(b)).slice(0, 40);
+  $('tlTags').replaceChildren(...(pool.length ? pool.map(t => el('button', {type:'button', class:'chip sm tg' + (tags.includes(t) ? ' on' : ''), style:'--h:' + tagHue(t), 'aria-pressed': String(tags.includes(t)), onclick: () => set({tags: tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t]})}, t)) : [el('span', {class:'note'}, 'Subjects show up here once entries have tags.')]));
+  const n = (outbox.ids || []).length;
+  $('tlOut').textContent = n ? n + (n > 1 ? ' entries are' : ' entry is') + ' waiting for Claude to copy. Say "Sync my Team Logbook" in any chat, or it happens the next time Claude saves.' : '';
+}
+$('tlUrl').addEventListener('change', ev => { const v = ev.target.value.trim(); if (v && !/^https:\/\/claude\.ai\/artifact\/[\w-]+/.test(v)) { $('tlOut').textContent = 'Paste the Team Logbook link from claude.ai (it starts with https://claude.ai/artifact/).'; return; } settings = {...settings, teamLink: {...(settings.teamLink || {}), url: v}}; $('tlOut').textContent = ''; saveSettings(true); });
+$('viewTeam').addEventListener('click', async () => {
+  const id = viewing, e = entries.find(x => x.id === id); if (!e || isRestricted(e)) return;
+  try { const ref = db.doc('meta/teamOutbox'), snap = await ref.get(), ids = snap.exists ? (snap.data().ids || []) : [];
+    if (!ids.includes(id)) await ref.set({ids: [...ids, id].slice(-200)});
+    $('viewStatus').textContent = 'Queued. Claude copies it to your Team Logbook the next time you chat, or say "Sync my Team Logbook".';
+    $('viewTeam').disabled = true; $('viewTeam').textContent = 'Waiting for Claude to copy';
+  } catch (err) { $('viewStatus').textContent = 'Not queued: ' + (err.message || err); }
+});
 function renderTeam() {
   const g = $('sTeamGroup'); g.hidden = !(team && teamOwner); if (g.hidden) return;
   const pend = Object.entries(requests).flatMap(([uid, d]) => (d.items || []).filter(r => r && r.status === 'pending').map(r => ({uid, r})));
@@ -1132,6 +1230,7 @@ function enterShared(uid) {
   db.collection('entries').onSnapshot(snap => { clearTimeout(t); loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (viewing && $('viewDlg').open) openView(viewing); queueSync(); },
     async err => { clearTimeout(t); if (user && err && /permission|denied/i.test(err.code + ' ' + err.message)) return enterShared(await user.id().catch(() => null)); loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read entries: ' + (err.message || err))); });
   db.doc('meta/settings').onSnapshot(snap => { if (snap.exists || !(snap.metadata && snap.metadata.fromCache)) settingsLoaded = true; if (snap.exists) { settings = {...DEFAULTS, ...migrate(snap.data())}; applyTheme(); if ($('setDlg').open) renderSettings(); queueSync(); } }, () => {});
+  if (!team) db.doc('meta/teamOutbox').onSnapshot(snap => { outbox = snap.exists ? {ids: snap.data().ids || []} : {ids: []}; if ($('setDlg').open) renderTeamLink(); }, () => {});
   db.doc('meta/brand').onSnapshot(snap => { brand = snap.exists ? {...snap.data()} : {}; applyTheme(); if ($('setDlg').open) renderBrand(); }, () => {});
   if (user) db.doc('meta/grants').onSnapshot(async snap => { const d = snap.exists ? snap.data() : {}; grants = {people: d.people || {}, revoke: d.revoke || []}; grantsLoaded = !snap.metadata || !snap.metadata.fromCache || snap.exists; await loadNames(Object.keys(grants.people)); if ($('setDlg').open) renderSharing(); queueSync(); }, () => {});
 })();
