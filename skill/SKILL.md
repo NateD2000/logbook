@@ -57,7 +57,8 @@ Offer the moment something worth keeping comes up, not at the end of the topic.
 | `win` | An accomplishment worth remembering at review time: for the member, or for one of their reports (`who`). Shipped results, praise received, problems solved, with the impact |
 
 Only offer types in `catch` and not in `stopAsking`. The `ask` dial:
-`quiet` offers commitments, decisions and deadlines only; `balanced` offers
+`quiet` offers commitments, decisions, deadlines, metrics, definitions and
+wins only; `balanced` offers
 every caught type when it's clear; `eager` also offers borderline ones.
 
 Never offer:
