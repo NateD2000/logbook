@@ -49,7 +49,8 @@ this in the app's About panel.
 | `status` | enum | `active`, `done`, `superseded` |
 | `supersedes` | string | ID of the entry this replaces, optional |
 | `supersededBy` | string | Set on the old entry when it is replaced |
-| `source` | string | Chat title or link where it came from |
+| `source` | string | Chat title where it came from |
+| `sourceUrl` | string | https link to that chat, session, project or artifact, optional |
 | `surface` | string | `web`, `desktop`, `mobile`, `cowork`, `code`, `app` |
 | `createdAt` | string | ISO time |
 | `reviewedAt` | string | ISO time, for the 90-day stale check |
