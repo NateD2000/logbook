@@ -1,6 +1,6 @@
 // End-to-end sharing test in headless Chromium with an in-memory database. Run: node tests/share.e2e.js
 const {chromium} = require('playwright'), path = require('path'), a = require('assert');
-const APP = 'file://' + path.join(__dirname, '..', 'app', 'index.html');
+const APP = 'file://' + path.join(__dirname, '..', process.env.LOGBOOK_DIST ? 'dist' : 'app', 'index.html');
 const e = (n, title, tags, status = 'active') => ({id: 'LB-' + String(n).padStart(4, '0'), type: 'note', title, tags, status, createdAt: '2026-12-1' + (n % 9) + 'T15:00:00Z'});
 const ENTRIES = [e(1, 'Board deck', ['board']), e(2, 'Q4 board prep with HR note', ['board', 'Q4', 'HR']), e(3, 'Hiring plan', ['hiring']), e(4, 'Old board date', ['board'], 'superseded'), e(5, 'Counsel on vendor', ['vendors', 'Legal']), e(6, 'Comp review', ['HR', 'Pay'])];
 function mock({entries, me}) {

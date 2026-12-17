@@ -1,6 +1,6 @@
 // End-to-end Team Logbook test in headless Chromium with an in-memory database. Run: node tests/team.e2e.js
 const {chromium} = require('playwright'), path = require('path'), a = require('assert');
-const APP = 'file://' + path.join(__dirname, '..', 'app', 'index.html');
+const APP = 'file://' + path.join(__dirname, '..', process.env.LOGBOOK_DIST ? 'dist' : 'app', 'index.html');
 const ENTRIES = [{id: 'LB-0001', type: 'decision', title: 'Board date moved', tags: ['board'], status: 'active', createdAt: '2026-12-15T15:00:00Z'}];
 function mock({entries, me}) {
   const store = new Map(entries.map(x => ['entries/' + x.id, x])); for (const [k, v] of me.store || []) store.set(k, v);

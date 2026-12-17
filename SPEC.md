@@ -171,3 +171,14 @@ Patterns opens on **This week**: the last 7 days against the 4 weeks before. It 
   - Surfaces, lines and soft colors are mixed from the three colors. Light or dark follows the background.
   - Saving is refused below 4.5:1 for text and 3:1 for the main color.
 - **Accomplishments** also has a Custom date range.
+
+## Template build (added 2026-12-17)
+
+`python3 tools/build.py` splits `app/index.html` into `dist/` with three files:
+- `index.html`: a 1 KB shell.
+- `app.css`
+- `app.js`: injects the markup, then runs the app.
+
+The [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu) is published from `dist/`. Setup creates a new Logbook by publishing the shell, then copying `app.css` and `app.js` on the server. An artifact can't copy `index.html` itself.
+
+Existing Logbooks stay single-file. Tests run against either: set `LOGBOOK_DIST=1` for `dist/`.
