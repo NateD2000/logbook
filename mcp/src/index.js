@@ -9,7 +9,7 @@ const RESOURCE = ISSUER + "/mcp";
 const RESOURCE_META = `${ORIGIN}/.well-known/oauth-protected-resource${BASE}/mcp`;
 const REDIRECT_HOSTS = ["claude.ai", "claude.com"];
 const CODE_TTL = 900, CODE_TRIES = 5, SENDS_PER_HOUR = 5, AUTH_CODE_TTL = 300;
-const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 12 * 3600, KEEP_DAYS = 365;
+const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 30 * 86400, APPROVE_TTL = 3 * 86400, KEEP_DAYS = 365;
 
 const now = () => Math.floor(Date.now() / 1000);
 const rand = (n = 32) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -17,7 +17,7 @@ const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256"
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'", "Referrer-Policy": "no-referrer", ...headers } });
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'", "Referrer-Policy": "same-origin", ...headers } });
 const cleanEmail = (e) => { const v = String(e || "").trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(v) ? v : ""; };
 const one = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first();
 const all = async (env, sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
@@ -175,7 +175,9 @@ async function requestAccess(request, env) {
   const existing = await one(env, "SELECT status FROM accounts WHERE email=?", email);
   if (!existing) {
     await run(env, "INSERT INTO accounts(email,alias,status,requested_at) VALUES(?,?,?,?)", email, "tester-" + rand(4).toLowerCase(), "pending", now());
-    await mail(env, env.NOTIFY_TO, "Logbook access request", `${email} asked for access to the Logbook demo.\n\nApprove or decline: ${ISSUER}/admin`);
+    const t = rand();
+    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(t), "approve", email, "", now() + APPROVE_TTL);
+    await mail(env, env.NOTIFY_TO, "Logbook access request", `${email} asked for access to the Logbook demo.\n\nApprove or decline with one tap (link works once, for 3 days): ${ISSUER}/approve?t=${t}\n\nAll requests: ${ISSUER}/admin`);
   }
   return html(home({ done: true })); // same answer for new, pending and existing addresses
 }
@@ -188,9 +190,42 @@ async function adminSession(request, env) {
   return !!t && t.expires > now();
 }
 
+// Refuse cross-site posts. A missing Origin is allowed: the admin cookie is SameSite=Strict anyway.
+const foreign = (request) => { const o = request.headers.get("Origin"); return !!o && o !== ORIGIN; };
+
+async function decide(env, email, act) {
+  if (act === "approve") {
+    await run(env, "UPDATE accounts SET status='approved', decided_at=? WHERE email=?", now(), email);
+    await mail(env, email, "You're in: Logbook demo", `Nate approved your access to the Logbook demo.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
+  } else {
+    const a = await one(env, "SELECT alias FROM accounts WHERE email=?", email);
+    if (a) {
+      await run(env, "DELETE FROM reports WHERE alias=?", a.alias);
+      await run(env, "DELETE FROM tokens WHERE alias=?", a.alias);
+      await run(env, "DELETE FROM accounts WHERE email=?", email);
+    }
+  }
+  await run(env, "DELETE FROM tokens WHERE kind='approve' AND alias=?", email);
+}
+
+// One-tap link from the request email. GET only shows the buttons (mail scanners open links); the POST acts.
+async function approveLink(request, env, url) {
+  if (foreign(request)) return html(page("Approve", "<p>Refused.</p>"), 403);
+  const isPost = request.method === "POST";
+  const f = isPost ? await request.formData() : null;
+  const t = String((isPost ? f.get("t") : url.searchParams.get("t")) || "");
+  const row = t && (await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='approve'", await sha(t)));
+  if (!row || row.expires < now()) return html(page("Approve", `<p>This link has expired or was already used. Use <a href="${BASE}/admin">Admin</a>.</p>`), 410);
+  if (!isPost) return html(page("Approve", `<p><b>${esc(row.alias)}</b> asked for access.</p>
+<form method="post"><input type="hidden" name="t" value="${esc(t)}"><button name="action" value="approve">Approve</button> <button name="action" value="decline">Decline</button></form>`));
+  const act = f.get("action") === "approve" ? "approve" : "decline";
+  await decide(env, row.alias, act);
+  return html(page("Approve", `<p>${act === "approve" ? "Approved. They've been emailed the setup steps." : "Declined and removed."} <a href="${BASE}/admin">Admin</a></p>`));
+}
+
 async function admin(request, env, url) {
   const isPost = request.method === "POST";
-  if (isPost && request.headers.get("Origin") !== ORIGIN) return html(page("Admin", "<p>Refused.</p>"), 403);
+  if (foreign(request)) return html(page("Admin", "<p>Refused.</p>"), 403);
   const f = isPost ? await request.formData() : null;
   if (!(await adminSession(request, env))) {
     if (!isPost) return html(adminPage({ step: "email" }));
@@ -204,17 +239,9 @@ async function admin(request, env, url) {
   }
   if (isPost) {
     const email = cleanEmail(f.get("email")), act = f.get("action");
-    if (act === "approve" && email) {
-      await run(env, "UPDATE accounts SET status='approved', decided_at=? WHERE email=?", now(), email);
-      await mail(env, email, "You're in: Logbook demo", `Nate approved your access to the Logbook demo.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
-    } else if ((act === "decline" || act === "remove") && email) {
-      const a = await one(env, "SELECT alias FROM accounts WHERE email=?", email);
-      if (a) {
-        await run(env, "DELETE FROM reports WHERE alias=?", a.alias);
-        await run(env, "DELETE FROM tokens WHERE alias=?", a.alias);
-        await run(env, "DELETE FROM accounts WHERE email=?", email);
-      }
-    } else if (act === "delete_report") {
+    if (act === "approve" && email) await decide(env, email, "approve");
+    else if ((act === "decline" || act === "remove") && email) await decide(env, email, "decline");
+    else if (act === "delete_report") {
       await run(env, "DELETE FROM reports WHERE id=?", String(f.get("id") || ""));
     }
     return new Response(null, { status: 303, headers: { Location: `${BASE}/admin` } });
@@ -249,6 +276,7 @@ export async function route(request, env) {
   if (p === `${BASE}/authorize`) return authorize(request, env, url);
   if (p === `${BASE}/token` && request.method === "POST") return token(request, env);
   if (p === `${BASE}/admin`) return admin(request, env, url);
+  if (p === `${BASE}/approve`) return approveLink(request, env, url);
   return html(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
 }
 
