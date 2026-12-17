@@ -672,6 +672,8 @@ function drawMap3d(g) {
   if (mapStop) mapStop();
   if (!g.nodes.length) return el('div', {class:'empty'}, mapLens === 'people' ? 'The people view fills in once entries name who they involve.' : 'Nothing to map yet.');
   const P = layout3d(g), idx = new Map(g.nodes.map((v, i) => [v.id, i])), maxC = Math.max(...g.nodes.map(n => n.count)), span = Math.max(60, ...P.map(q => Math.hypot(...q)));
+  // Orb area tracks how many entries a subject or person has: 3 px for one, 21 px for the busiest.
+  const rad = (n, f) => (3 + 18 * Math.sqrt((n.count - 1) / Math.max(1, maxC - 1))) * f * zoom;
   const cv = el('canvas', {class:'map3d', tabindex: '0', 'aria-label': 'Rotatable 3D map of ' + g.nodes.length + ' subjects and people in ' + g.clusters.length + ' clusters. Drag to rotate, scroll to zoom. The cluster list below gives the same choices.'});
   const ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let yaw = .6, pitch = .25, zoom = 1, drag = null, hover = -1, W = 0, H = 0, live = true, proj = [];
@@ -689,7 +691,7 @@ function drawMap3d(g) {
       ctx.strokeStyle = on ? 'rgba(255,255,255,.75)' : 'rgba(148,163,184,' + (sel >= 0 ? .06 : .10 + .08 * Math.min(3, l.w)) * (a[3] + b[3]) / 2 + ')'; ctx.lineWidth = on ? 1.6 : .6 + .4 * Math.min(3, l.w);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
     const order = proj.map((p, i) => i).sort((i, j) => proj[j][2] - proj[i][2]);
-    for (const i of order) { const n = g.nodes[i], [x, y, , f] = proj[i], r = (4 + 10 * Math.sqrt(n.count / maxC)) * f * zoom, dim = sel >= 0 && i !== sel && !near.has(i), c = colorOf(n.cluster);
+    for (const i of order) { const n = g.nodes[i], [x, y, , f] = proj[i], r = rad(n, f), dim = sel >= 0 && i !== sel && !near.has(i), c = colorOf(n.cluster);
       ctx.globalAlpha = dim ? .18 : Math.min(1, .45 + .55 * f);
       const gr = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 6, x, y, r * 2.2); gr.addColorStop(0, '#fff'); gr.addColorStop(.25, c); gr.addColorStop(.55, c + '55'); gr.addColorStop(1, c + '00');
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.fill();
@@ -699,7 +701,7 @@ function drawMap3d(g) {
       ctx.globalAlpha = 1; }
     requestAnimationFrame(frame);
   }
-  const hit = ev => { const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; let best = -1, bd = 400; proj.forEach(([x, y], i) => { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = i; } }); return best; };
+  const hit = ev => { const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; let best = -1, bd = 1e9; proj.forEach(([x, y, , f], i) => { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < Math.max(400, rad(g.nodes[i], f) ** 2) && d < bd) { bd = d; best = i; } }); return best; };
   cv.addEventListener('pointerdown', ev => { drag = {x: ev.clientX, y: ev.clientY, moved: false}; cv.setPointerCapture(ev.pointerId); });
   cv.addEventListener('pointermove', ev => { if (drag) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; yaw += dx * .008; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * .008)); drag.x = ev.clientX; drag.y = ev.clientY; } else hover = hit(ev); });
   cv.addEventListener('pointerup', ev => { const was = drag; drag = null; if (was && !was.moved) { const i = hit(ev); selectNode(i >= 0 ? g.nodes[i].id : null); } });
@@ -730,7 +732,7 @@ function renderPat() {
   if (mapSel && !mapGraph.nodes.some(n => n.id === mapSel)) mapSel = null;
   $('patBody').replaceChildren(
     el('div', {class:'row', style:'justify-content:space-between'}, el('div', {class:'seg', role:'group', 'aria-label':'What to map'}, ...Object.entries({all: 'Everything', subjects: 'Subjects', people: 'People'}).map(([k, l]) => el('button', {type:'button', class: mapLens === k ? 'on' : '', 'aria-pressed': String(mapLens === k), onclick: () => { mapLens = k; mapSel = null; renderPat(); }}, l))),
-      el('span', {class:'note'}, 'Drag to rotate, scroll to zoom, select a node. Ringed nodes are people; dashed red rings hold restricted entries.')),
+      el('span', {class:'note'}, 'Bigger orbs have more entries. Drag to rotate, scroll to zoom, select one. Ringed orbs are people; dashed red rings hold private entries.')),
     el('div', {class:'mapwrap'}, drawMap3d(mapGraph), el('div', {id:'mapSide', class:'side'})));
   renderMapSide();
 }
