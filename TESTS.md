@@ -70,3 +70,16 @@ date?" (must search before saying no), plus five more from the seed.
 
 - A Viewer (shared view-only) can't write entries or settings.
 - Someone without access can't open the Logbook.
+
+## Sharing (added 2026-12-17)
+
+Use the test copy and a second account in your organization.
+
+| # | Do | Expect |
+|---|----|--------|
+| SH1 | Settings, Share with people: add the person, pick no subject | "0 entries shared"; they see "Nothing has been shared with you yet" |
+| SH2 | Pick `board` | They see only board entries, read-only, with no New entry, Settings or Ask |
+| SH3 | Tap a Private tag (HR) once | Chip asks "Tap again"; nothing shared until the second tap |
+| SH4 | Entry tagged board and HR, person has board only | They do not see it |
+| SH5 | Remove the person | Their list empties on refresh |
+| SH6 | Move `board` to Private | Their board entries disappear |
