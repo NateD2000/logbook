@@ -1,27 +1,139 @@
+// End-to-end test of the Logbook site and connector with an in-memory D1 stand-in. Run: node mcp/test.mjs
 import assert from "node:assert/strict";
-import { handle } from "./mcp.js";
-const sent = [];
-const env = { TESTER_KEY: "k1", NOTIFY_TO: "n@example.com", EMAIL: { send: async (m) => sent.push(m) } };
-const rpc = async (method, params, path = "/logbook/k1/mcp") =>
-  (await handle(new Request("https://x" + path, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), env, "SKILL")).json();
-const call = async (name, args) => (await rpc("tools/call", { name, arguments: args })).result;
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { route, sweep } from "./src/index.js";
+import { privacyIssues } from "./src/tools.js";
 
-assert.equal((await handle(new Request("https://x/logbook/bad/mcp", { method: "POST", body: "{}" }), env, "")).status, 404);
-assert.equal((await rpc("initialize", {})).result.serverInfo.name, "logbook");
-assert.deepEqual((await rpc("tools/list")).result.tools.map(t => t.name), ["get_logbook_skill", "send_feedback", "send_usage_report"]);
-assert.match((await call("get_logbook_skill", {})).content[0].text, /^SKILL/);
-// preview sends nothing
-let r = await call("send_feedback", { text: "Setup was smooth" });
-assert.match(r.content[0].text, /NOT SENT YET/); assert.equal(sent.length, 0);
-r = await call("send_feedback", { text: "Setup was smooth", confirm: true });
-assert.equal(sent.length, 1); assert.match(sent[0].text, /Unsigned/);
-// report: buckets small counts, refuses unknown fields and values
-r = await call("send_usage_report", { week: "2026-W51", saved_by_type: { decision: 2, win: 5 }, topics: { Budget: 4 }, features_used: ["save"] });
-assert.match(r.content[0].text, /decision under 3, win 5/); assert.match(r.content[0].text, /Budget 4/);
-for (const bad of [{ week: "2026-W51", saved_by_type: { HR: 1 } }, { week: "2026-W51", topics: { Acme: 1 } },
-                   { week: "2026-W51", entries: ["x"] }, { week: "Dec 17" }, { week: "2026-W51", features_used: ["Project X"] }]) {
-  r = await call("send_usage_report", { ...bad, confirm: true });
-  assert.equal(r.isError, true, JSON.stringify(bad));
-}
-assert.equal(sent.length, 1);
-console.log("mcp tests pass");
+const db = new DatabaseSync(":memory:");
+db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+const D1 = { prepare: (sql) => ({ bind: (...a) => ({
+  first: async () => db.prepare(sql).get(...a) ?? null,
+  all: async () => ({ results: db.prepare(sql).all(...a) }),
+  run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) }) }) };
+const mails = [];
+const env = { DB: D1, NOTIFY_TO: "nate@example.com", KV: { get: async () => "SKILL TEXT" }, EMAIL: { send: async (m) => mails.push(m) } };
+const O = "https://nateholmes.ai";
+const req = (path, init = {}) => route(new Request(O + path, init), env);
+const form = (o) => new URLSearchParams(o);
+const lastCode = () => /(\d{6})/.exec(mails.at(-1).subject)[1];
+
+// privacy checks
+assert.deepEqual(privacyIssues("The weekly review was clear and quick."), []);
+for (const bad of ["Email me at a@b.co", "See acme.com", "Call 303 555 1234", "It saved $40k", "The merger notes", "Dana liked it", "Ticket 48213"])
+  assert.ok(privacyIssues(bad).length, bad);
+
+// public pages
+for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/it"]) assert.equal((await req(p)).status, 200, p);
+assert.equal((await req("/logbook/nope")).status, 404);
+assert.match(await (await req("/logbook/it")).text(), /mailto:\?subject=/);
+
+// request access: Nate is told, the same answer for repeats
+let r = await req("/logbook", { method: "POST", body: form({ email: "Tess@Example.com" }) });
+assert.match(await r.text(), /If your address is approved/);
+assert.equal(mails.at(-1).to, "nate@example.com");
+const n = mails.length;
+await req("/logbook", { method: "POST", body: form({ email: "tess@example.com" }) });
+assert.equal(mails.length, n, "no second notice for the same address");
+
+// connector refuses without a token and points at its metadata
+r = await req("/logbook/mcp", { method: "POST", body: "{}" });
+assert.equal(r.status, 401);
+assert.match(r.headers.get("WWW-Authenticate"), /oauth-protected-resource\/logbook\/mcp/);
+assert.equal((await (await req("/.well-known/oauth-authorization-server/logbook")).json()).token_endpoint, `${O}/logbook/token`);
+
+// registration only for Claude
+assert.equal((await req("/logbook/register", { method: "POST", body: JSON.stringify({ redirect_uris: ["https://evil.example/cb"] }) })).status, 400);
+const client = await (await req("/logbook/register", { method: "POST", body: JSON.stringify({ redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] }) })).json();
+
+// PKCE
+const verifier = "v".repeat(50);
+const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url");
+const authq = "/logbook/authorize?" + form({ client_id: client.client_id, redirect_uri: "https://claude.ai/api/mcp/auth_callback", response_type: "code", code_challenge: challenge, code_challenge_method: "S256", state: "s1" });
+assert.equal((await req("/logbook/authorize?client_id=x")).status, 400);
+
+// not approved yet: same page, no code sent
+let before = mails.length;
+r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
+assert.match(await r.text(), /If <b>tess@example.com<\/b> is approved/);
+assert.equal(mails.length, before);
+
+// Nate signs in to admin with a code and approves
+assert.equal((await req("/logbook/admin")).status, 200);
+await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "nate@example.com" }) });
+r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "code", email: "nate@example.com", code: lastCode() }) });
+const cookie = r.headers.get("Set-Cookie").split(";")[0];
+assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict/);
+assert.equal((await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example" }, body: form({ email: "tess@example.com", action: "approve" }) })).status, 403);
+await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: O }, body: form({ email: "tess@example.com", action: "approve" }) });
+assert.equal(mails.at(-1).to, "tess@example.com");
+// someone else can't get an admin code
+before = mails.length;
+await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "tess@example.com" }) });
+assert.equal(mails.length, before);
+
+// tester signs in: wrong code refused, right code redirects with code and state
+await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
+const code = lastCode();
+r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code: "000000" === code ? "111111" : "000000" }) });
+assert.match(await r.text(), /didn&#39;t work/);
+r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code }) });
+assert.equal(r.status, 302);
+const back = new URL(r.headers.get("Location"));
+assert.equal(back.searchParams.get("state"), "s1");
+
+// token: bad verifier fails, and the code then can't be reused
+const tok = (o) => req("/logbook/token", { method: "POST", body: form(o) });
+const grant = { grant_type: "authorization_code", code: back.searchParams.get("code"), client_id: client.client_id, redirect_uri: "https://claude.ai/api/mcp/auth_callback" };
+assert.equal((await tok({ ...grant, code_verifier: "wrong" })).status, 400);
+r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
+r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code: lastCode() }) });
+grant.code = new URL(r.headers.get("Location")).searchParams.get("code");
+const t = await (await tok({ ...grant, code_verifier: verifier })).json();
+assert.ok(t.access_token && t.refresh_token);
+assert.equal((await tok({ ...grant, code_verifier: verifier })).status, 400, "auth code works once");
+
+// tools
+const rpc = async (method, params) => (await req("/logbook/mcp", { method: "POST", headers: { Authorization: `Bearer ${t.access_token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json();
+const call = async (name, args) => (await rpc("tools/call", { name, arguments: args })).result;
+assert.equal((await rpc("tools/list")).result.tools.length, 5);
+assert.match((await call("get_logbook_skill", {})).content[0].text, /SKILL TEXT/);
+let c = await call("send_feedback", { text: "Setup was smooth." });
+assert.match(c.content[0].text, /NOT SENT YET/);
+c = await call("send_feedback", { text: "Dana at Acme hated it", confirm: true });
+assert.equal(c.isError, true);
+assert.match(c.content[0].text, /looks like a name/);
+c = await call("send_feedback", { text: "Setup was smooth.", confirm: true });
+assert.match(c.content[0].text, /Sent to Nate/);
+assert.match(mails.at(-1).text, /admin/);
+assert.doesNotMatch(mails.at(-1).text, /smooth/, "notice has no contents");
+c = await call("send_usage_report", { week: "2026-W51", saved_by_type: { decision: 2, win: 5 }, topics: { Budget: 4 }, features_used: ["save"], confirm: true });
+assert.match(c.content[0].text, /decision under 3, win 5/);
+for (const bad of [{ week: "2026-W51", saved_by_type: { HR: 1 } }, { week: "2026-W51", topics: { Acme: 1 } }, { week: "2026-W51", entries: ["x"] }, { week: "Dec 17" }, { week: "2026-W51", comment: "Revenue fell 12%" }])
+  assert.equal((await call("send_usage_report", { ...bad, confirm: true })).isError, true, JSON.stringify(bad));
+let mine = (await call("show_my_data", {})).content[0].text;
+assert.match(mine, /Setup was smooth/);
+assert.match(mine, /Week 2026-W51/);
+
+// nightly sweep deletes stored text a rule now catches
+db.prepare("UPDATE reports SET free='Dana liked it', text='Dana liked it' WHERE kind='feedback'").run();
+await sweep(env);
+mine = (await call("show_my_data", {})).content[0].text;
+assert.doesNotMatch(mine, /Dana/);
+assert.match(mine, /Week 2026-W51/);
+
+// delete my data
+await call("delete_my_data", { all: true });
+assert.match((await call("show_my_data", {})).content[0].text, /Nothing is stored/);
+
+// refresh works once; removing the account cuts access and deletes data
+const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
+const t2 = await (await tok(rf)).json();
+assert.ok(t2.access_token);
+assert.equal((await tok(rf)).status, 400, "refresh token works once");
+await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: O }, body: form({ email: "tess@example.com", action: "remove" }) });
+assert.equal((await req("/logbook/mcp", { method: "POST", headers: { Authorization: `Bearer ${t2.access_token}` }, body: "{}" })).status, 401);
+
+// escaping
+assert.doesNotMatch(await (await req(authq, { method: "POST", body: form({ step: "email", email: "<x>@a.io" }) })).text(), /<x>/);
+console.log("logbook site and connector: all checks pass");
