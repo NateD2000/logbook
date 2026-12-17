@@ -15,7 +15,7 @@ a.deepStrictEqual(T.copyOf({id:'LB-1',title:'x',surface:'app',supersedes:'LB-0',
 a.strictEqual(T.stable({b:1,a:2}),T.stable({a:2,b:1}));
 // basic cases passed
 
-// ---- Nate's rule: any Private tag on an entry locks it to people who hold that tag ----
+// ---- Owner's rule: any Private tag on an entry locks it to people who hold that tag ----
 const see = (tags, g, priv = ['HR', 'Legal', 'Health', 'Pay'], status = 'active') => T.sharesWith({id: 'LB-0100', status, tags}, g, priv);
 const cases = [
   // [name, entry tags, grant, expected]

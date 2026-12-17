@@ -90,12 +90,12 @@ export const tools = [
     description: "The Logbook skill: how to set up a Logbook and use it in every chat. Read it before setting up or using a Logbook, and follow it.",
     inputSchema: noArgs },
   { name: "send_feedback",
-    description: "Send the member's own feedback about the Logbook to Nate. Use only words the member typed for this, never entry text. Before calling, remove names, companies, numbers and confidential matters; the server refuses them too. First call without confirm, show the exact text, then confirm only after they choose Send. The member can see and delete it later.",
+    description: "Send the member's own feedback about the Logbook to the developer. Use only words the member typed for this, never entry text. Before calling, remove names, companies, numbers and confidential matters; the server refuses them too. First call without confirm, show the exact text, then confirm only after they choose Send. The member can see and delete it later.",
     inputSchema: { type: "object", additionalProperties: false, required: ["text"], properties: {
       text: { type: "string", maxLength: 2000, description: "The member's feedback, in general terms." },
       confirm: { type: "boolean" } } } },
   { name: "send_usage_report",
-    description: "Opt-in weekly usage summary for Nate: counts from fixed lists only, built from the Logbook's own counts, never from entry text. Never count Private-tagged entries. Topics are the fixed list, never the member's tags. First call without confirm, show the exact text, then confirm only after they choose Send.",
+    description: "Opt-in weekly usage summary for the developer: counts from fixed lists only, built from the Logbook's own counts, never from entry text. Never count Private-tagged entries. Topics are the fixed list, never the member's tags. First call without confirm, show the exact text, then confirm only after they choose Send.",
     inputSchema: { type: "object", additionalProperties: false, required: ["week"], properties: {
       week: { type: "string", pattern: "^\\d{4}-W\\d{2}$", description: "ISO week, e.g. 2026-W51." },
       saved_by_type: { type: "object", additionalProperties: false, properties: Object.fromEntries(TYPES.map((t) => [t, { type: "integer", minimum: 0, maximum: 999 }])) },

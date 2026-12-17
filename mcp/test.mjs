@@ -12,7 +12,7 @@ const D1 = { prepare: (sql) => ({ bind: (...a) => ({
   all: async () => ({ results: db.prepare(sql).all(...a) }),
   run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) }) }) };
 const mails = [];
-const env = { DB: D1, NOTIFY_TO: "nate@example.com", KV: { get: async () => "SKILL TEXT" }, EMAIL: { send: async (m) => mails.push(m) } };
+const env = { DB: D1, NOTIFY_TO: "admin@example.com", KV: { get: async () => "SKILL TEXT" }, EMAIL: { send: async (m) => mails.push(m) } };
 const O = "https://nateholmes.ai";
 const req = (path, init = {}) => route(new Request(O + path, init), env);
 const form = (o) => new URLSearchParams(o);
@@ -24,20 +24,26 @@ for (const bad of ["Email me at a@b.co", "See acme.com", "Call 303 555 1234", "I
   assert.ok(privacyIssues(bad).length, bad);
 
 // public pages
-for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/it"]) assert.equal((await req(p)).status, 200, p);
+for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/terms", "/logbook/it"]) assert.equal((await req(p)).status, 200, p);
 assert.equal((await req("/logbook/nope")).status, 404);
 assert.match(await (await req("/logbook/it")).text(), /mailto:\?subject=/);
 
-// request access: Nate is told, the same answer for repeats
-let r = await req("/logbook", { method: "POST", body: form({ email: "Tess@Example.com" }) });
+// terms: no request without agreeing; no page names the developer
+const nm = mails.length;
+assert.equal((await req("/logbook", { method: "POST", body: form({ email: "vic@example.com" }) })).status, 400);
+assert.equal(mails.length, nm, "no notice without agreement");
+for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/terms", "/logbook/it"]) assert.doesNotMatch(await (await req(p)).text(), /\bNate\b|Holmes/, p);
+
+// request access: the developer is told, the same answer for repeats
+let r = await req("/logbook", { method: "POST", body: form({ email: "Tess@Example.com", agree: "yes" }) });
 assert.match(await r.text(), /If your address is approved/);
-assert.equal(mails.at(-1).to, "nate@example.com");
+assert.equal(mails.at(-1).to, "admin@example.com");
 const n = mails.length;
-await req("/logbook", { method: "POST", body: form({ email: "tess@example.com" }) });
+await req("/logbook", { method: "POST", body: form({ email: "tess@example.com", agree: "yes" }) });
 assert.equal(mails.length, n, "no second notice for the same address");
 
 // one-tap approve link: opening it changes nothing, the button approves, the link works once
-await req("/logbook", { method: "POST", body: form({ email: "uma@example.com" }) });
+await req("/logbook", { method: "POST", body: form({ email: "uma@example.com", agree: "yes" }) });
 const link = /\/logbook\/approve\?t=[\w-]+/.exec(mails.at(-1).text)[0];
 r = await req(link);
 assert.match(await r.text(), /uma@example.com<\/b> asked/);
@@ -72,10 +78,10 @@ r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@
 assert.match(await r.text(), /If <b>tess@example.com<\/b> is approved/);
 assert.equal(mails.length, before);
 
-// Nate signs in to admin with a code and approves
+// the developer signs in to admin with a code and approves
 assert.equal((await req("/logbook/admin")).status, 200);
-await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "nate@example.com" }) });
-r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "code", email: "nate@example.com", code: lastCode() }) });
+await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "admin@example.com" }) });
+r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "code", email: "admin@example.com", code: lastCode() }) });
 const cookie = r.headers.get("Set-Cookie").split(";")[0];
 assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);
 assert.equal((await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example" }, body: form({ email: "tess@example.com", action: "approve" }) })).status, 403);
@@ -118,7 +124,7 @@ c = await call("send_feedback", { text: "Dana at Acme hated it", confirm: true }
 assert.equal(c.isError, true);
 assert.match(c.content[0].text, /looks like a name/);
 c = await call("send_feedback", { text: "Setup was smooth.", confirm: true });
-assert.match(c.content[0].text, /Sent to Nate/);
+assert.match(c.content[0].text, /Sent to the developer/);
 assert.match(mails.at(-1).text, /admin/);
 assert.doesNotMatch(mails.at(-1).text, /smooth/, "notice has no contents");
 c = await call("send_usage_report", { week: "2026-W51", saved_by_type: { decision: 2, win: 5 }, topics: { Budget: 4 }, features_used: ["save"], confirm: true });

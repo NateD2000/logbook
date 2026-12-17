@@ -1,14 +1,14 @@
 # Logbook privacy
 
-Private by design, not anonymous. The live version of this page is https://nateholmes.ai/logbook/privacy. The code that enforces it is in `mcp/src`.
+Private by design, not anonymous. The live policy is https://nateholmes.ai/logbook/privacy and the terms are at https://nateholmes.ai/logbook/terms (both in `mcp/src/pages.js`). The code that enforces it is in `mcp/src`.
 
 ## Never collected
 Logbook entries, chats, names of people, companies or projects, tags, files, or anything marked Private. A Logbook is a Claude artifact in the member's own Claude account. The connector has no tool that reads it.
 
-## Kept on the server (Cloudflare D1, Nate's Cloudflare account)
+## Kept on the server (Cloudflare D1, the developer's Cloudflare account)
 | What | Why | How long |
 |---|---|---|
-| Email address, a random tester name, approval status | Sign-in | Until the member or Nate removes access |
+| Email address, a random tester name, approval status | Sign-in | Until the member or the developer removes access |
 | Sign-in codes and tokens, as SHA-256 hashes only | Keep the member signed in | Codes 15 min; access 1 hour; refresh 30 days, one use each |
 | Times codes were sent | Limit to 5 codes an hour | 24 hours |
 | Feedback and weekly usage reports the member chose to send, under their tester name | Improve the Logbook | Until the member deletes them, at most 365 days |
@@ -20,7 +20,7 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 4. A nightly job re-checks stored text with the current rules and deletes anything that fails, plus expired records.
 
 ## Who sees it
-Only Nate, signed in with an emailed code. His notices carry no contents. Email goes through Cloudflare's email service.
+Only the developer, signed in with an emailed code. Notices carry no contents. Email goes through Cloudflare's email service.
 
 ## Member controls
-`show_my_data` lists everything held for the member, word for word. `delete_my_data` deletes it. Removing a member deletes their tokens and everything they sent.
+`show_my_data` lists everything held for the member, word for word. `delete_my_data` deletes it. Other requests: logbook@nateholmes.ai. Removing a member deletes their tokens and everything they sent.
