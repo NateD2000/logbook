@@ -3,6 +3,9 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 
 const SOURCE = "https://github.com/NateD2000/logbook";
 const CONNECTOR = "https://nateholmes.ai/logbook/mcp";
+export const CONTACT = "logbook@nateholmes.ai";
+const UPDATED = "December 17, 2026";
+const mailto = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
 
 export const page = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Logbook</title><style>
@@ -16,8 +19,8 @@ button,.btn{background:var(--ac);color:#111;border:0;font-weight:600;cursor:poin
 button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}form.row{display:flex;gap:8px;flex-wrap:wrap}form.row input{flex:1;min-width:200px}
 .err{color:#ff9b8a}code{background:#0b1622;padding:2px 6px;border-radius:6px;word-break:break-all}table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
-</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="${SOURCE}">Source code</a></nav>
-${body}<p class="mut" style="margin-top:40px">An unofficial demo by Nate Holmes. Not a product of Anthropic. Open source under GPL-3.0.</p></main></body></html>`;
+</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="/logbook/terms">Terms</a><a href="${SOURCE}">Source code</a></nav>
+${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
 
 // "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
 const ssoButtons = (sso = [], purpose, q = "") => sso.length ? `<p class="row" style="display:flex;gap:8px;flex-wrap:wrap">${sso.map((p) =>
@@ -25,10 +28,11 @@ const ssoButtons = (sso = [], purpose, q = "") => sso.length ? `<p class="row" s
 
 export const home = ({ error, done, sso }) => page("Logbook", `
 <h1>Logbook</h1><p>A running record of your commitments, decisions, deadlines and wins, kept inside your own Claude account. Claude offers to save things as they come up in any chat, reminds you of what applies before you plan or decide, and runs a short weekly review.</p>
-<div class="card"><b>Your Logbook stays yours.</b> It lives in your Claude account. This site and Nate can't read it. The connector only hands Claude the instructions and the blank template. <a href="/logbook/privacy">What's kept, exactly</a></div>
+<div class="card"><b>Your Logbook stays yours.</b> It lives in your Claude account. This site and its developer can't read it. The connector only hands Claude the instructions and the blank template. <a href="/logbook/privacy">What's kept, exactly</a></div>
 <h2>Request access</h2>${done ? `<div class="card">Thanks. If your address is approved, you'll get an email with setup steps.</div>` : `
-<p class="mut">It's a small test. Nate approves each tester.</p>
-${ssoButtons(sso, "request")}<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button></form>
+<p class="mut">It's a small test. The developer approves each tester. Requesting access means you're 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>
+${ssoButtons(sso, "request")}<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button>
+<label class="mut" style="flex-basis:100%"><input type="checkbox" name="agree" value="yes" required style="width:auto;flex:none;min-width:0;margin-right:6px"> I'm 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</label></form>
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 <p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`);
 
@@ -40,28 +44,36 @@ export const setup = () => page("Set up", `
 <b>Or add it yourself in Claude Code</b> (any plan, unless your admin has locked this): <code>claude mcp add --transport http logbook ${CONNECTOR}</code>. Your Logbook still lives on claude.ai, so the full experience is there.</div>
 <h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google or Microsoft, or enter your email and the 6-digit code we email you. No password.</p>
 <h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
-<h2>Feedback and your data</h2><p>Say <b>"send Nate feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
+<h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
-<tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or Nate remove your access</td></tr>
+<tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or the developer remove your access</td></tr>
 <tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
 <tr><td>If you sign in with Google or Microsoft: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
 <tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
-<tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So Nate can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
+<tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So the developer can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
 
 export const privacy = () => page("Privacy", `
 <h1>What's collected, where, and how it's protected</h1>
-<p>Private by design, not anonymous. Nate knows who his testers are.</p>
+<p class="mut">Last updated ${UPDATED}.</p>
+<p>This policy covers the Logbook site and connector at nateholmes.ai/logbook (the "service"), run by an independent developer (the "developer", "we"). Private by design, not anonymous: the developer approves every tester, so knows who they are.</p>
 <h2>Never collected</h2><div class="card">Your Logbook entries, your chats, names of people, companies or projects, tags, files, anything marked Private. Your Logbook is a Claude artifact in your own account. This connector has no way to read it, and no tool that asks for it.</div>
 <h2>Kept on this server</h2>${KEPT}
-<p class="mut">Stored in a Cloudflare D1 database on Nate's Cloudflare account. Served over HTTPS only. No ads, no analytics, no tracking cookies. The only cookie is Nate's own admin sign-in.</p>
+<p class="mut">Stored in a Cloudflare D1 database on the developer's Cloudflare account. Served over HTTPS only. No ads, no analytics, no tracking cookies. The only cookie is the developer's own admin sign-in.</p>
 <h2>Checks on everything you send</h2><ol>
 <li><b>Fixed lists.</b> Usage reports are counts from fixed lists: entry kinds, features used, and generic topics (Hiring, Budget, Operations and so on). The server refuses any other field or value. Counts of 1 or 2 show as "under 3".</li>
 <li><b>Free text is checked twice.</b> Claude removes names, numbers and confidential matters before showing you the text. Then the server refuses text with an email address, web address, phone or long number, money amount, a sensitive word (such as merger, salary or lawsuit) or a capitalized name. Refused text is never stored.</li>
 <li><b>You see it first.</b> Nothing is sent until you've read the exact text and said Send.</li>
 <li><b>Nightly re-check.</b> Each night, stored text is checked again with the current rules, and anything that fails is deleted.</li></ol>
-<h2>Who can see it</h2><p>Only Nate, after signing in with a code sent to his email. Nate gets an email when a report arrives, with no contents. Emails go out through Cloudflare's email service.</p>
-<h2>Your controls</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. If your access is removed, everything you sent is deleted with it.</p>
+<h2>How it's used</h2><p>Only to let you sign in, to email you sign-in codes and access decisions, and to improve the Logbook from what you chose to send. Never sold, rented or shared for advertising. No profiling and no automated decisions about you.</p>
+<h2>Who can see it</h2><p>Only the developer, after signing in with a code sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
+<h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google or Microsoft, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
+<h2>Security</h2><p>HTTPS only. Codes and tokens are stored only as one-way hashes. Approved emails only, with limits on codes and tries. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
+<h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. To close your access and delete your email address too, or for any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
+<h2>Children</h2><p>The service is for people 18 and older. We don't knowingly collect data from anyone younger. If you think we have, email us and we'll delete it.</p>
+<h2>Do Not Track and location</h2><p>The service doesn't track you across sites, so browser Do Not Track signals change nothing here. The service is run from the United States and meant for testers there. Cloudflare may process data in other countries.</p>
+<h2>Changes</h2><p>We'll post any change here with a new date, and email approved testers before a change that collects more or uses data in a new way.</p>
+<h2>Contact</h2><p>${mailto}</p>
 <h2>Check it yourself</h2><p>All the code is open source under GPL-3.0: <a href="${SOURCE}">${SOURCE}</a>. The server code is in <code>mcp/src</code>. The checks are in <code>tools.js</code>.</p>`);
 
 const IT_EMAIL = `Hi,
@@ -87,9 +99,9 @@ export const itkit = () => page("For IT", `
 <h2>Summary</h2><table>
 <tr><td>What it is</td><td>A Claude artifact in the user's own account, plus a remote MCP connector that delivers the instructions (skill) and the template link</td></tr>
 <tr><td>Connector URL</td><td><code>${CONNECTOR}</code></td></tr>
-<tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on Nate Holmes's Cloudflare account. HTTPS on port 443</td></tr>
+<tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on the developer's Cloudflare account. HTTPS on port 443</td></tr>
 <tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google or Microsoft (OpenID Connect, signed ID token checked on the server, verified email only, no client secret held), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
-<tr><td>Access</td><td>Only addresses Nate approves. Removing a user deletes their tokens and everything they sent</td></tr>
+<tr><td>Access</td><td>Only addresses the developer approves. Removing a user deletes their tokens and everything they sent</td></tr>
 <tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
 <tr><td>Data kept</td><td>See the table below</td></tr>
 <tr><td>Outbound data</td><td>Only feedback and usage counts the user reviewed and approved, checked by the server for names, numbers, money, addresses and sensitive words</td></tr>
@@ -99,13 +111,28 @@ export const itkit = () => page("For IT", `
 <p><b>Claude Code:</b> users can add it themselves with <code>claude mcp add --transport http logbook ${CONNECTOR}</code>, unless your managed settings restrict MCP servers.</p>
 <p><b>Pro and Max:</b> the user adds it under <a href="https://claude.ai/customize/connectors">Connectors</a>, <b>+ Add</b>, <b>Add custom connector</b>.</p>
 <p class="mut">Claude connects to remote connectors from Anthropic's cloud, not from the user's device. Anthropic documents this in <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Get started with custom connectors</a>.</p>
-<h2>Questions</h2><p>Ask Nate, or read the code. <a href="/logbook/privacy">Privacy details</a></p>`);
+<h2>Questions</h2><p>Email ${mailto}, or read the code. <a href="/logbook/privacy">Privacy details</a> · <a href="/logbook/terms">Terms</a></p>`);
+
+export const terms = () => page("Terms", `
+<h1>Terms of use</h1><p class="mut">Last updated ${UPDATED}.</p>
+<p>These terms cover the Logbook site and connector at nateholmes.ai/logbook (the "service"), run by an independent developer (the "developer", "we"). By requesting access, signing in or using the connector, you agree to them. If you don't agree, don't use the service.</p>
+<h2>1. A free test</h2><p>The service is a free, unofficial test. It may change, break, lose data or stop at any time, with or without notice. Access is by invitation and can be removed at any time. You must be 18 or older.</p>
+<h2>2. Your Logbook and your work</h2><p>Your Logbook lives in your own Claude account. You decide what goes in it and you're responsible for it. Follow your employer's rules on AI tools and confidential information, and get your company's OK before using the Logbook for work. Don't record anything you aren't allowed to keep or share, including other people's personal, health, HR or legal details, unless you have the right to. The Logbook is a personal memory aid. It isn't a system of record, and it isn't legal, HR, medical, financial or other professional advice. Check anything that matters before you rely on it.</p>
+<h2>3. Claude and Anthropic</h2><p>The service works with Claude, a product of Anthropic. It isn't made, endorsed or supported by Anthropic. Your use of Claude, including your chats and your Logbook artifact, is governed by your agreement with Anthropic. Claude can make mistakes, and we aren't responsible for what it writes, saves or misses.</p>
+<h2>4. Acceptable use</h2><p>Don't misuse the service: no attempts to break in, overload it, get around its limits or privacy checks, sign in as someone else, or use it for anything unlawful.</p>
+<h2>5. Feedback</h2><p>If you send feedback, you let the developer use it to improve the Logbook, without owing you anything. What's kept, and how you delete it, is in the <a href="/logbook/privacy">Privacy Policy</a>.</p>
+<h2>6. Open source</h2><p>The code is licensed under GPL-3.0. That license, not these terms, governs your use of the code itself.</p>
+<h2>7. No warranty</h2><p>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT. WE DON'T PROMISE IT WILL BE AVAILABLE, SECURE OR ERROR-FREE, OR THAT DATA WON'T BE LOST.</p>
+<h2>8. Limit of liability</h2><p>TO THE FULLEST EXTENT THE LAW ALLOWS, THE DEVELOPER ISN'T LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOST DATA, PROFITS, OPPORTUNITIES OR REPUTATION, ARISING FROM THE SERVICE OR THE LOGBOOK, EVEN IF TOLD THEY WERE POSSIBLE. THE DEVELOPER'S TOTAL LIABILITY FOR ALL CLAIMS IS LIMITED TO US$50. Some places don't allow these limits, so they apply only as far as the law allows.</p>
+<h2>9. Your responsibility</h2><p>To the extent the law allows, you'll cover the developer's losses and reasonable costs from claims by others that arise from what you put in your Logbook or your breach of these terms.</p>
+<h2>10. Law and changes</h2><p>Colorado law governs these terms, without regard to conflict-of-law rules, and courts in Colorado decide any dispute. If part of these terms can't be enforced, the rest still applies. We may update these terms by posting a new version here with a new date. Using the service after that means you accept them.</p>
+<h2>11. Contact</h2><p>${mailto}</p>`);
 
 export function signin({ step, email = "", error = "", sso, q = "" }) {
   const body = step === "email"
-    ? `${ssoButtons(sso, "signin", q)}<p>Enter the email Nate approved. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
+    ? `${ssoButtons(sso, "signin", q)}<p>Enter your approved email. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
        <input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="you@example.com"><p><button>Send code</button></p></form>
-       <p class="mut">Not approved yet? <a href="/logbook">Request access</a>.</p>`
+       <p class="mut">Not approved yet? <a href="/logbook">Request access</a>. Signing in means you agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>`
     : `<p>If <b>${esc(email)}</b> is approved, a code is on its way. It works once, for 15 minutes.</p><form method="post"><input type="hidden" name="step" value="code">
        <input type="hidden" name="email" value="${esc(email)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required aria-label="6-digit code" placeholder="123456">
        <p><button>Sign in</button></p></form>`;

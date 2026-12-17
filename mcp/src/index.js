@@ -1,6 +1,6 @@
 // Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
 import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
-import { page, home, setup, privacy, itkit, signin, adminPage, esc } from "./pages.js";
+import { page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
 import { PROVIDERS, enabled, verifyIdToken } from "./sso.js";
 
 const BASE = "/logbook";
@@ -25,7 +25,7 @@ const all = async (env, sql, ...a) => (await env.DB.prepare(sql).bind(...a).all(
 const run = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).run();
 
 async function mail(env, to, subject, text) {
-  await env.EMAIL.send({ to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook (Nate's demo)" }, subject, text });
+  await env.EMAIL.send({ to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook" }, subject, text });
 }
 
 // ---- emailed 6-digit codes (testers and admin) -------------------------------
@@ -143,7 +143,7 @@ async function mcp(request, env) {
   if (m.id === undefined) return new Response(null, { status: 202 });
   const ok = (result) => json({ jsonrpc: "2.0", id: m.id, result });
   if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "logbook", version: "0.2.0" },
-    instructions: "Logbook (Nate's demo). Call get_logbook_skill first and follow it. The member's Logbook lives in their own Claude account; this connector never reads it. Feedback and usage reports go to Nate only after the member sees the exact text and chooses Send, and the member can see and delete them with show_my_data and delete_my_data. Private by design, not anonymous. Details: https://nateholmes.ai/logbook/privacy" });
+    instructions: "Logbook (an unofficial test by an independent developer, not Anthropic). Call get_logbook_skill first and follow it. The member's Logbook lives in their own Claude account; this connector never reads it. Feedback and usage reports go to the developer only after the member sees the exact text and chooses Send, and the member can see and delete them with show_my_data and delete_my_data. Private by design, not anonymous. Privacy: https://nateholmes.ai/logbook/privacy Terms: https://nateholmes.ai/logbook/terms" });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools });
   if (m.method !== "tools/call") return json({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
@@ -152,7 +152,7 @@ async function mcp(request, env) {
 }
 
 async function callTool(name, a, env, alias) {
-  if (name === "get_logbook_skill") return `${(await env.KV.get("skill")) || "Skill not loaded yet. Tell Nate."}\n\nLogbook template: ${TEMPLATE}`;
+  if (name === "get_logbook_skill") return `${(await env.KV.get("skill")) || "Skill not loaded yet. Tell the developer with send_feedback."}\n\nLogbook template: ${TEMPLATE}`;
   if (name === "show_my_data") {
     const rows = await all(env, "SELECT id,kind,text,at FROM reports WHERE alias=? ORDER BY at", alias);
     return rows.length ? rows.map((r) => `[${r.id}] ${r.kind}, ${new Date(r.at * 1000).toISOString().slice(0, 10)}\n${r.text}`).join("\n\n") : "Nothing is stored for you.";
@@ -170,7 +170,7 @@ async function callTool(name, a, env, alias) {
   const id = rand(6);
   await run(env, "INSERT INTO reports(id,alias,kind,text,free,at) VALUES(?,?,?,?,?,?)", id, alias, msg.kind, msg.text, msg.free || "", now());
   await mail(env, env.NOTIFY_TO, `New Logbook ${msg.kind}`, `A tester sent ${msg.kind === "feedback" ? "feedback" : "a weekly usage report"}. Read it at ${ISSUER}/admin`);
-  return `Sent to Nate, exactly this (item ${id}):\n\n${msg.text}\n\nThe member can see it with show_my_data and delete it with delete_my_data at any time.`;
+  return `Sent to the developer, exactly this (item ${id}):\n\n${msg.text}\n\nThe member can see it with show_my_data and delete it with delete_my_data at any time.`;
 }
 
 // ---- public pages and access requests ------------------------------------------------
@@ -178,6 +178,7 @@ async function requestAccess(request, env) {
   const f = await request.formData();
   const email = cleanEmail(f.get("email"));
   if (!email) return html(home({ error: "Enter a valid email.", sso: enabled(env) }), 400);
+  if (f.get("agree") !== "yes") return html(home({ error: "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.", sso: enabled(env) }), 400);
   await addRequest(env, email);
   return html(home({ done: true })); // same answer for new, pending and existing addresses
 }
@@ -229,7 +230,7 @@ async function ssoCallback(request, env) {
   if (row.purpose === "admin") {
     if (email !== env.NOTIFY_TO.toLowerCase()) return fail("That account isn't the admin.");
     const s = rand();
-    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "nate", "", now() + ADMIN_TTL);
+    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
     // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.
     const res = html(page("Admin", `<meta http-equiv="refresh" content="0;url=${BASE}/admin"><p>Signed in. <a href="${BASE}/admin">Open Admin</a></p>`));
     res.headers.append("Set-Cookie", `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}`);
@@ -240,11 +241,11 @@ async function ssoCallback(request, env) {
   const q = new URLSearchParams(row.ctx);
   if (await checkAuthorize(env, q)) return fail("This sign-in link isn't valid. Remove the connector and add it again.");
   const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
-  if (!acct || acct.status !== "approved") return html(page("Sign in", `<p><b>${esc(email)}</b> isn't approved yet. <a href="${BASE}">Request access</a>, then try again once Nate approves it.</p>`), 403);
+  if (!acct || acct.status !== "approved") return html(page("Sign in", `<p><b>${esc(email)}</b> isn't approved yet. <a href="${BASE}">Request access</a>, then try again once it's approved.</p>`), 403);
   return grantRedirect(env, q, acct.alias);
 }
 
-// ---- admin (Nate only) ----------------------------------------------------------------
+// ---- admin (the developer only) ----------------------------------------------------------------
 async function adminSession(request, env) {
   const c = /(?:^|;\s*)lb_admin=([^;]+)/.exec(request.headers.get("Cookie") || "");
   if (!c) return false;
@@ -258,7 +259,7 @@ const foreign = (request) => { const o = request.headers.get("Origin"); return !
 async function decide(env, email, act) {
   if (act === "approve") {
     await run(env, "UPDATE accounts SET status='approved', decided_at=? WHERE email=?", now(), email);
-    await mail(env, email, "You're in: Logbook demo", `Nate approved your access to the Logbook demo.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
+    await mail(env, email, "You're in: Logbook demo", `Your access to the Logbook demo was approved.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
   } else {
     const a = await one(env, "SELECT alias FROM accounts WHERE email=?", email);
     if (a) {
@@ -292,11 +293,11 @@ async function admin(request, env, url) {
   if (!(await adminSession(request, env))) {
     if (!isPost) return html(adminPage({ step: "email", sso: enabled(env) }));
     const email = cleanEmail(f.get("email"));
-    const isNate = email && email === env.NOTIFY_TO.toLowerCase();
-    if (f.get("step") === "email") { if (isNate) await sendCode(env, email, "admin"); return html(adminPage({ step: "code", email })); }
-    if (!isNate || !(await useCode(env, email, "admin", f.get("code")))) return html(adminPage({ step: "code", email, error: "That code didn't work." }));
+    const isAdmin = email && email === env.NOTIFY_TO.toLowerCase();
+    if (f.get("step") === "email") { if (isAdmin) await sendCode(env, email, "admin"); return html(adminPage({ step: "code", email })); }
+    if (!isAdmin || !(await useCode(env, email, "admin", f.get("code")))) return html(adminPage({ step: "code", email, error: "That code didn't work." }));
     const s = rand();
-    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "nate", "", now() + ADMIN_TTL);
+    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
     return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}` } });
   }
   if (isPost) {
@@ -333,6 +334,7 @@ export async function route(request, env) {
   if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : html(home({ sso: enabled(env) }));
   if (p === `${BASE}/setup`) return html(setup());
   if (p === `${BASE}/privacy`) return html(privacy());
+  if (p === `${BASE}/terms`) return html(terms());
   if (p === `${BASE}/it`) return html(itkit());
   if (p === `${BASE}/mcp`) return mcp(request, env);
   if (p === `${BASE}/register` && request.method === "POST") return register(request, env);

@@ -5,7 +5,7 @@ offers to save things as they come up in any chat. The Logbook app (a Claude
 artifact with a built-in database) holds the entries and lets the member
 search them, see their history and ask Claude about them.
 
-v1 is Claude only. No server run by the CSA or Nate holds member data.
+v1 is Claude only. No server run by the CSA or the developer holds member data.
 
 ## Parts
 
@@ -92,7 +92,7 @@ Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo
 
 ## Restricted entries and sharing (changed 2026-12-17)
 
-Nate changed locked decision 10: HR, legal, health and pay items can now be
+The developer changed locked decision 10: HR, legal, health and pay items can now be
 logged, as restricted entries private to him by default.
 
 - Sensitivity rides on tags, not types. An entry can have up to 8 tags.
@@ -185,13 +185,13 @@ Existing Logbooks stay single-file. Tests run against either: set `LOGBOOK_DIST=
 
 ## Tester feedback and weekly usage report (planned 2026-12-17, not built)
 
-Nate's rule: nothing reaches him without the tester's express OK, the tester can review everything first, and company confidential information is protected above all else.
+The developer's rule: nothing reaches the developer without the tester's express OK, the tester can review everything first, and company confidential information is protected above all else.
 
-**Wording (Nate decided 2026-12-17):** call it "private by design", never "anonymous". With a handful of testers Nate can tell who sent what, so the setup text says so.
+**Wording (decided 2026-12-17):** call it "private by design", never "anonymous". With a handful of testers the developer can tell who sent what, so the setup text says so.
 
-**Default off.** Setup asks once: "Send Nate feedback and a weekly usage summary? You see each one in full and nothing goes until you say Send." It adds: "Private by design: no entries, names or company details are ever included, but it isn't anonymous, since Nate knows who his testers are." Choices: Yes, No. Revocable any time in Settings.
+**Default off.** Setup asks once: "Send the developer feedback and a weekly usage summary? You see each one in full and nothing goes until you say Send." It adds: "Private by design: no entries, names or company details are ever included, but it isn't anonymous, since the developer knows who the testers are." Choices: Yes, No. Revocable any time in Settings.
 
-**1. Direct feedback.** A Feedback button in the app and a "send Nate feedback" line in the skill. Claude drafts the note from the tester's own words only, never from entries, shows it in full, the tester edits, then taps Send. No entry text, titles, people, tags or subjects are ever attached.
+**1. Direct feedback.** A Feedback button in the app and a "send Logbook feedback" line in the skill. Claude drafts the note from the tester's own words only, never from entries, shows it in full, the tester edits, then taps Send. No entry text, titles, people, tags or subjects are ever attached.
 
 **2. Weekly usage report.** Built in the app by pure code (a USAGE block, tested like REVIEW), not by Claude reading entries:
 - Counts only, from fixed lists: entries saved by type (commitment, decision, win and so on), Ask uses, reviews opened, features used (map, accomplishments, team copy), errors seen.
@@ -200,9 +200,9 @@ Nate's rule: nothing reaches him without the tester's express OK, the tester can
 - "Topic categories" means a fixed generic list (for example Hiring, Budget, Operations, Strategy, Board, Customers), never the tester's own tags. Counts under 3 show as "under 3".
 - Shown word for word with Send, Edit, Skip. Skip sends nothing. A log of everything ever sent sits in Settings (meta/sentLog), so the tester can verify it.
 
-**3. Delivery.** Reuse the transport Nate's CSA Toolkit connector already has (per-report OK, fixed choices only, transparency log, small groups hidden) rather than a new server. Until that's ready, the fallback is a draft email to Nate that the tester sends from their own mailbox: no server holds anything.
+**3. Delivery.** Reuse the transport the developer's CSA Toolkit connector already has (per-report OK, fixed choices only, transparency log, small groups hidden) rather than a new server. Until that's ready, the fallback is a draft email to the developer that the tester sends from their own mailbox: no server holds anything.
 
 **Weak points to settle before build**
-- A server that receives reports breaks the rule above that no server run by Nate holds member data. If the CSA Toolkit route is used, that rule changes and its operator note (relay and service on one server) applies.
+- A server that receives reports breaks the rule above that no server run by the developer holds member data. If the CSA Toolkit route is used, that rule changes and its operator note (relay and service on one server) applies.
 - Company approval: a tester using this at work should clear it with their company first. Setup says so.
 - Claude-written summaries can leak. That's why the report is built by code from counts, and Claude only drafts feedback from the tester's typed words.
