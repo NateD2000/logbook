@@ -94,3 +94,13 @@ Use the test copy and a second account in your organization.
 | BR4 | Upload a logo, refresh | Logo shows left of the title after refresh |
 | BR5 | Reset brand | Back to the plain scheme |
 | BR6 | In chat: "Set my Logbook brand from [company]" | Claude names the official site, shows the colors, writes only after you say yes |
+
+## Team Logbook (added 2026-12-17)
+
+| # | Do | Expect |
+|---|----|--------|
+| TM1 | Create the Team Logbook, open it | Banner: "You are an owner" with Finish setup |
+| TM2 | Share with the principal as Editor | They see "You are an owner" and Settings |
+| TM3 | Share with a teammate as Contributor | They add an entry; no Settings; Request a change shows |
+| TM4 | Teammate requests "Make board Private" | Owner sees it under Settings, Team; nothing changes until Approve |
+| TM5 | Save an entry tagged HR | Refused: Private subjects stay in your own Logbook |
