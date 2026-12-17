@@ -209,16 +209,16 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <div class="row"><div class="seg" id="sScheme" role="group" aria-label="Color scheme"></div><div class="seg" id="sMode" role="group" aria-label="Light or dark mode"></div></div>
     </div>
     <div class="sgroup">
-      <h3>What Claude offers to save</h3>
+      <h3>Kinds of things Claude offers to save</h3>
       <div class="note">Claude offers, in one line, to save these when they come up in any chat. You approve every save.</div>
       <div class="row" id="sCatch"></div>
-      <div class="note">Also watch for (your own ideas, such as vendor quotes or praise for my team). Select one to remove it.</div>
+      <div class="note"><b>Your own categories.</b> Claude also watches for these, and tags each matching entry with the category, so you can search, map and count them later (for example vendor quotes, or praise for my team). They show up as tags under Private and shareable. Select one to remove it.</div>
       <div class="row" id="sExtra"></div>
-      <label for="sExtraIn">Add an idea: type it and press Enter<input type="text" id="sExtraIn" placeholder="e.g. vendor quotes" autocomplete="off"></label>
+      <label for="sExtraIn">Add a category: type it and press Enter<input type="text" id="sExtraIn" placeholder="e.g. vendor quotes" autocomplete="off"></label>
     </div>
     <div class="sgroup">
-      <h3>Private and shareable</h3>
-      <div class="note">Entries with a Private tag are only yours. No one you share with ever sees them, even if you give them that subject later, unless you move the tag to Shareable. Drag a tag between the boxes, or select it to move it.</div>
+      <h3>Subjects: private or shareable</h3>
+      <div class="note">Kinds (above) say what an entry is; subjects (tags) say what it is about. Sharing works on subjects, so a board decision can be shared while an HR decision stays yours. Entries with a Private tag are only yours. No one you share with ever sees them, even if you give them that subject later, unless you move the tag to Shareable. Drag a tag between the boxes, or select it to move it.</div>
       <label for="sTagFind">Find a tag<input type="search" id="sTagFind" placeholder="Type to highlight matching tags" autocomplete="off"></label>
       <div class="zones">
         <div class="zone priv" id="zPriv" data-zone="priv"><div class="zh">Private: only you</div><div class="row" id="sPriv"></div></div>
@@ -482,7 +482,7 @@ function renderSettings() {
   $('sExtra').replaceChildren(...(extra.length ? extra.map(l => el('button', {type:'button', class:'chip on', title:'Remove', onclick: () => { settings = {...settings, catchExtra: extra.filter(x => x !== l)}; saveSettings(); }}, l, ' ×')) : [el('span', {class:'note'}, 'None yet.')]));
   $('sHard').replaceChildren(...(settings.neverSave.length ? settings.neverSave.map(l => el('button', {type:'button', class:'chip block', title:'Remove', onclick: () => { settings = {...settings, neverSave: settings.neverSave.filter(x => x !== l)}; saveSettings(); }}, l, ' ×')) : [el('span', {class:'note'}, 'None.')]));
   const priv = settings.restricted, pl = priv.map(x => x.toLowerCase());
-  const share = [...new Map([...(settings.restrictedOff || []), ...entries.flatMap(e => e.tags || [])].filter(t => !pl.includes(String(t).toLowerCase())).map(t => [String(t).toLowerCase(), String(t)])).values()].sort((x, y) => x.localeCompare(y));
+  const share = [...new Map([...(settings.restrictedOff || []), ...(settings.catchExtra || []), ...entries.flatMap(e => e.tags || [])].filter(t => !pl.includes(String(t).toLowerCase())).map(t => [String(t).toLowerCase(), String(t)])).values()].sort((x, y) => x.localeCompare(y));
   const drag = (c, t) => { c.draggable = true; c.addEventListener('dragstart', ev => ev.dataTransfer.setData('text/plain', t)); return c; };
   $('sPriv').replaceChildren(...(priv.length ? priv.map(t => drag(tagChip(t, true, () => moveTag(t, false)), t)) : [el('span', {class:'note'}, 'No private tags.')]));
   $('sShare').replaceChildren(...(share.length ? share.map(t => drag(tagChip(t, false, () => moveTag(t, true)), t)) : [el('span', {class:'note'}, 'Tags you use show up here.')]));
