@@ -53,7 +53,8 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .sec{font:600 12px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:16px 4px 6px;border-bottom:1px solid var(--ln)}
 .sec.hot{color:#C2410C}
 .ht{color:var(--mu);font-size:12px}
-#types{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}#types .chip{flex:none}
+ol.steps{margin:8px 0;padding-left:22px}ol.steps li{margin-bottom:8px}
+#types{flex-wrap:wrap;gap:6px}@media(max-width:600px){#types{gap:4px}#types .chip{min-height:32px;padding:0 10px;font-size:13px}}
 .chip .n{opacity:.7;margin-left:4px;font-size:12px}
 .vgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px}.vgrid dt{color:var(--mu)}.vgrid dd{margin:0}
 .sgroup{display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--ln)}
@@ -131,6 +132,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <button class="btn pri" id="newBtn" type="button">New entry</button>
     <button class="btn" id="patBtn" type="button">Patterns</button>
     <button class="btn" id="setBtn" type="button">Settings</button>
+    <button class="btn" id="reqBtn" type="button" hidden>Request a change</button>
   </div>
 </header>
 
@@ -206,6 +208,20 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="patClose">Done</button></div>
   </div>
 </dialog>
+<dialog id="reqDlg" aria-labelledby="reqTitle">
+  <form class="dlg" id="reqForm">
+    <h2 id="reqTitle">Request a change</h2>
+    <p class="note">The owners of this Team Logbook decide. Nothing changes until one of them approves.</p>
+    <label for="rKind">What do you want changed?</label>
+    <select id="rKind"><option value="private">Make a subject Private (kept out of this Team Logbook)</option><option value="shareable">Make a subject Shareable again</option><option value="other">Something else: access or a rule</option></select>
+    <label for="rSubject">Subject (a tag, like board)</label>
+    <input id="rSubject" maxlength="40" autocomplete="off">
+    <label for="rNote">Why, or what exactly</label>
+    <textarea id="rNote" maxlength="500" rows="3"></textarea>
+    <div id="rMine"></div>
+    <div class="row" style="justify-content:space-between"><span class="note" id="rStatus" role="status"></span><span class="row"><button class="btn" type="button" id="rCancel">Close</button><button class="btn pri" type="submit">Send request</button></span></div>
+  </form>
+</dialog>
 <dialog id="setDlg" aria-labelledby="setTitle">
   <div class="dlg">
     <h2 id="setTitle">Settings</h2>
@@ -254,6 +270,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <div class="row"><button class="btn sm" type="button" id="sReviewNow">Run a review now</button></div>
     </div>
     <div class="sgroup" id="sShareGroup"></div>
+    <div class="sgroup" id="sTeamGroup" hidden></div>
     <div class="sgroup">
       <h3>Export everything</h3>
       <div class="row"><button class="btn sm" type="button" data-x="md">Markdown</button><button class="btn sm" type="button" data-x="csv">CSV</button><button class="btn sm" type="button" data-x="json">JSON</button></div>
@@ -277,7 +294,7 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 const fmtDate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}); };
 const cleanId = s => /^LB-\d{4,}$/.test(String(s || '')) ? s : null;
 
-let readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
+let team = false, teamOwner = false, teamCfg = {}, myId = null, requests = {}, readOnly = false, db = null, entries = [], settings = {...DEFAULTS}, filter = 'all', loaded = false, editing = null, viewing = null;
 
 // ---------- theme ----------
 // BRAND-START
@@ -316,6 +333,23 @@ if (mq) mq.addEventListener('change', applyTheme);
 new MutationObserver(applyTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 
 // ---------- list ----------
+// TEAM-START
+// Requests live at requests/<uid>; teammates write only their own doc, owners decide. Status a teammate writes is ignored: only an owner's Approve changes settings.
+const REQ_KINDS = ['private', 'shareable', 'other'];
+function cleanTag(t) { return String(t || '').replace(/^#/, '').trim().slice(0, 40); }
+function addRequest(items, req, now) {
+  const kind = REQ_KINDS.includes(req.kind) ? req.kind : 'other', subject = cleanTag(req.subject), note = String(req.note || '').trim().slice(0, 500);
+  if (kind !== 'other' && !subject) throw new Error('Name the subject (tag).');
+  if (kind === 'other' && !note) throw new Error('Say what you want changed.');
+  const r = {rid: now.replace(/\D/g, '').slice(0, 17), kind, subject, note, at: now, status: 'pending'};
+  return [...(items || []).slice(-19), r];
+}
+function applyRequest(st, req) {
+  const t = cleanTag(req.subject), low = x => x.toLowerCase() !== t.toLowerCase(), off = st.restrictedOff || [];
+  if (!t || req.kind === 'other') return st;
+  return req.kind === 'private' ? {...st, restricted: [...st.restricted.filter(low), t], restrictedOff: off.filter(low)} : {...st, restricted: st.restricted.filter(low), restrictedOff: [...off.filter(low), t]};
+}
+// TEAM-END
 // RESTRICT-START
 const HINTS = {hr: ['hr', 'performance', 'termination', 'terminate', 'fired', 'let go', 'discipline', 'disciplinary', 'write up', 'pip', 'grievance', 'complaint about'], legal: ['legal', 'lawsuit', 'litigation', 'counsel', 'attorney', 'subpoena', 'nda breach'], health: ['health', 'medical', 'doctor', 'surgery', 'diagnosis', 'illness', 'sick leave'], pay: ['pay', 'salary', 'compensation', 'bonus', 'raise', 'equity grant']};
 const cleanTags = v => [...new Set((Array.isArray(v) ? v : String(v || '').split(',')).map(t => String(t).trim().replace(/^#/, '').slice(0, 30)).filter(Boolean))].slice(0, 8);
@@ -411,7 +445,7 @@ addEventListener('claude:export', ev => ev.detail.setRows('#list', visible().map
 
 // ---------- writes ----------
 async function nextId() {
-  const ref = db.doc('meta/counter');
+  const ref = db.doc(team ? 'count/next' : 'meta/counter');
   const snap = await ref.get();
   let n = snap.exists ? Number(snap.data().next) || 1 : 1;
   const max = entries.reduce((m, e) => Math.max(m, Number((e.id || '').slice(3)) || 0), 0);
@@ -422,6 +456,7 @@ async function nextId() {
 async function saveEntry(fields, supersedes) {
   if (!db) throw new Error('The Logbook database is not available here.');
   const now = new Date().toISOString();
+  if (team && isRestricted({tags: autoTag(fields)})) throw new Error('Private subjects stay in your own Logbook. Remove the Private tag to save it here.');
   const id = await nextId();
   const e = {id, type: TYPES[fields.type] ? fields.type : 'note', title: String(fields.title || '').trim().slice(0, 120), detail: String(fields.detail || '').slice(0, 2000), who: String(fields.who || '').slice(0, 80), due: /^\d{4}-\d{2}-\d{2}$/.test(fields.due || '') ? fields.due : '', status: 'active', supersedes: supersedes || '', supersededBy: '', source: String(fields.source || 'Logbook app').slice(0, 200), sourceUrl: /^https:\/\//.test(fields.sourceUrl || '') ? String(fields.sourceUrl).slice(0, 500) : '', tags: autoTag(fields), surface: fields.surface || 'app', createdAt: now, reviewedAt: now};
   if (!e.title) throw new Error('Add a title first.');
@@ -456,7 +491,7 @@ $('entryForm').addEventListener('submit', async ev => {
     $('entryDlg').close();
     $('entryForm').reset();
     if (viewing) $('viewDlg').close();
-    flash('Saved to your Logbook');
+    flash(team ? 'Saved to the Team Logbook' : 'Saved to your Logbook');
   } catch (err) { $('entryStatus').textContent = 'Not saved: ' + (err.message || err); }
 });
 
@@ -530,6 +565,7 @@ function renderSettings() {
   for (const c of $('sShare').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent + ': shareable. Select to make private.');
   $('sWeekly').checked = !!settings.weeklyReview;
   if (typeof renderSharing === 'function') renderSharing();
+  if (typeof renderTeam === 'function') renderTeam();
 }
 for (const z of [$('zPriv'), $('zShare')]) {
   z.addEventListener('dragover', ev => { ev.preventDefault(); z.classList.add('over'); });
@@ -599,7 +635,7 @@ async function saveGrants(next) {
 function allTags() { return [...new Map([...settings.restricted, ...entries.flatMap(e => e.tags || [])].map(t => [String(t).toLowerCase(), String(t)])).values()].sort((a, b) => a.localeCompare(b)); }
 function renderSharing() {
   const g = $('sShareGroup'); if (!g) return;
-  if (readOnly || !user) { g.hidden = true; return; }
+  if (readOnly || !user || team) { g.hidden = true; return; }
   g.hidden = false;
   const people = Object.entries(grants.people || {});
   const plan = sharePlan(entries, grants.people, settings.restricted);
@@ -646,12 +682,12 @@ async function findPeople(q) {
   if (seq !== findSeq || !$('shareHits')) return;
   $('shareHits').replaceChildren(...hits.filter(h => okUid(h.id) && !(grants.people || {})[h.id]).slice(0, 6).map(h => el('button', {type:'button', class:'mrow', onclick: () => { names[h.id] = h.name || 'Someone'; saveGrants({people: {...grants.people, [h.id]: {tags: [], open: false, addedAt: new Date().toISOString()}}, revoke: (grants.revoke || []).filter(x => x !== h.id)}); }}, (h.name || 'Someone') + (h.email ? ' · ' + h.email : ''))));
 }
-function queueSync(ms = 1500) { if (readOnly || !grantsLoaded) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncShares, ms); }
+function queueSync(ms = 1500) { if (readOnly || team || !grantsLoaded) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncShares, ms); }
 let syncing = false, again = false;
 // Owner-side: makes each person's copies match the plan, and deletes copies of removed people.
 async function syncShares() {
   if (syncing) { again = true; return; }
-  if (!db || readOnly || !loaded || !grantsLoaded || !settingsLoaded) return; // never share before the owner's Private tags are known
+  if (!db || readOnly || team || !loaded || !grantsLoaded || !settingsLoaded) return; // never share before the owner's Private tags are known
   syncing = true;
   try {
     let writes = 0;
@@ -934,6 +970,62 @@ $('ask').addEventListener('submit', async ev => {
 // ---------- load ----------
 function flash(t) { $('askStatus').textContent = t; setTimeout(() => { if ($('askStatus').textContent === t) $('askStatus').textContent = ''; }, 4000); }
 render(); renderStarters();
+function renderTeam() {
+  const g = $('sTeamGroup'); g.hidden = !(team && teamOwner); if (g.hidden) return;
+  const pend = Object.entries(requests).flatMap(([uid, d]) => (d.items || []).filter(r => r && r.status === 'pending').map(r => ({uid, r})));
+  const say = r => r.kind === 'private' ? 'Make "' + r.subject + '" Private' : r.kind === 'shareable' ? 'Make "' + r.subject + '" Shareable' : 'Other change';
+  const steps = [
+    ['Make the principal an owner', 'Open this Logbook on claude.ai, select Share, add the principal, and set their role to Editor. Every Editor is an owner here, with the same control you have. Add any other owners the same way.'],
+    ['Ask them to open the link', 'They should see "You are an owner" at the top. Nothing to install or set up on their side.'],
+    ['Add teammates as Contributor', 'Contributors can read and add team entries and send you requests for rule or access changes. Use Viewer for read-only. Never make a teammate an Editor: Editors have full control.'],
+    ['Agree on what stays Private', 'Below, under Subjects, move anything sensitive to Private. Entries with a Private subject cannot be saved here; they stay in each person\'s own Logbook.']];
+  const done = teamCfg.setupDone === true;
+  g.replaceChildren(el('h3', {}, 'Team: owners and requests'),
+    el('p', {class:'note'}, 'This is a Team Logbook. Owners (whoever set it up, plus everyone shared as Editor) have the same control. Teammates can add entries and ask for rule or access changes; nothing changes until an owner approves.'),
+    el('details', {open: !done}, el('summary', {}, done ? 'Setup steps (done)' : 'Finish setup: 4 steps'),
+      el('ol', {class:'steps'}, ...steps.map(([h, d]) => el('li', {}, el('strong', {}, h), el('div', {class:'note'}, d)))),
+      el('button', {type:'button', class:'btn', onclick: async () => { teamCfg = {...teamCfg, setupDone: !done}; await db.doc('team/config').set(teamCfg).catch(() => {}); renderTeam(); showTeamBanner(); }}, done ? 'Show as not done' : 'Mark setup done')),
+    el('h3', {}, 'Requests'),
+    pend.length ? el('div', {}, ...pend.map(({uid, r}) => el('div', {class:'mrow'}, el('strong', {}, (names[uid] || 'A teammate') + ': '), say(r), r.note ? el('span', {class:'note'}, ' (' + r.note + ')') : null, ' ',
+      el('button', {type:'button', class:'btn pri', onclick: () => decide(uid, r.rid, true)}, 'Approve'), ' ',
+      el('button', {type:'button', class:'btn', onclick: () => decide(uid, r.rid, false)}, 'Decline')))) : el('p', {class:'note'}, 'No requests waiting.'));
+}
+async function decide(uid, rid, ok) {
+  const ref = db.doc('requests/' + uid), snap = await ref.get(); if (!snap.exists) return;
+  const items = (snap.data().items || []).map(x => ({...x})), r = items.find(x => x.rid === rid); if (!r || r.status !== 'pending') return;
+  r.status = ok ? 'approved' : 'declined'; r.decidedAt = new Date().toISOString();
+  if (ok && r.kind !== 'other') { settings = applyRequest(settings, r); clearTimeout(setTimer); await db.doc('meta/settings').set(settings); applyTheme(); renderSettings(); }
+  await ref.set({items});
+  flash(ok ? (r.kind === 'other' ? 'Approved. Make the change in Settings or the sharing menu.' : 'Approved and applied') : 'Declined');
+}
+function renderMine() {
+  const items = ((requests[myId] || {}).items || []).slice().reverse();
+  $('rMine').replaceChildren(...(items.length ? [el('div', {class:'note'}, 'Your requests'), ...items.slice(0, 5).map(r => el('div', {class:'note'}, (r.kind === 'other' ? 'Other' : r.kind === 'private' ? 'Private: ' + r.subject : 'Shareable: ' + r.subject) + ' · ' + (r.status === 'pending' ? 'waiting' : r.status)))] : []));
+}
+function showTeamBanner() {
+  const b = $('sharedBanner'); b.hidden = false;
+  if (!teamOwner) { b.textContent = 'Team Logbook. You can add entries. To change a rule or who has access, use Request a change; an owner approves it.'; return; }
+  b.replaceChildren('Team Logbook. You are an owner. Private subjects cannot be saved here.', teamCfg.setupDone ? '' : ' ',
+    teamCfg.setupDone ? '' : el('button', {type:'button', class:'btn', onclick: () => { $('setStatus').textContent = ''; renderSettings(); renderBrand(); $('setDlg').showModal(); $('sTeamGroup').scrollIntoView(); }}, 'Finish setup: add the principal as an owner'));
+}
+function enterTeam(owner, cfg) {
+  team = true; teamOwner = owner; teamCfg = cfg || {};
+  showTeamBanner();
+  if (!owner) { $('setBtn').hidden = true; $('reqBtn').hidden = false; }
+  const col = owner ? db.collection('requests') : null;
+  if (col) col.onSnapshot(async snap => { requests = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); await loadNames(Object.keys(requests)); if ($('setDlg').open) renderTeam(); }, () => {});
+  else if (myId) db.doc('requests/' + myId).onSnapshot(snap => { requests = {[myId]: snap.exists ? snap.data() : {}}; if ($('reqDlg').open) renderMine(); }, () => {});
+}
+$('reqBtn').addEventListener('click', () => { $('rStatus').textContent = ''; renderMine(); $('reqDlg').showModal(); });
+$('rCancel').addEventListener('click', () => $('reqDlg').close());
+$('reqForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (!myId) { $('rStatus').textContent = 'Sign in to send a request.'; return; }
+  try {
+    const ref = db.doc('requests/' + myId), snap = await ref.get();
+    await ref.set({items: addRequest(snap.exists ? snap.data().items : [], {kind: $('rKind').value, subject: $('rSubject').value, note: $('rNote').value}, new Date().toISOString())});
+    $('rSubject').value = ''; $('rNote').value = ''; $('rStatus').textContent = 'Sent. An owner will decide.';
+  } catch (err) { $('rStatus').textContent = 'Not sent: ' + (err.message || err); }
+});
 function enterShared(uid) {
   readOnly = true;
   for (const id of ['newBtn', 'setBtn']) $(id).hidden = true;
@@ -950,8 +1042,12 @@ function enterShared(uid) {
   user = await use('user').catch(() => null);
   if (!db) { loaded = true; $('count').textContent = 'Sign in to Claude to open your Logbook.'; $('list').replaceChildren(el('div', {class:'empty'}, 'Your Logbook could not load here. Open it from claude.ai while signed in.')); return; }
   const t = setTimeout(() => { if (!loaded) $('list').replaceChildren(el('div', {class:'empty'}, 'Still loading. Check your connection.')); }, 10000);
-  // Only the owner and Editors can read the full Logbook; everyone else gets the copies shared with them.
-  if (user && (await user.canEdit().catch(() => null)) === false) { clearTimeout(t); return enterShared(await user.id().catch(() => null)); }
+  myId = user ? await user.id().catch(() => null) : null;
+  const canEdit = user ? await user.canEdit().catch(() => null) : null;
+  const tc = await db.doc('team/config').get().catch(() => null);
+  if (tc && tc.exists && tc.data().team === true) enterTeam(canEdit !== false, {...tc.data()});
+  // Personal Logbook: only the owner and Editors read it all; everyone else gets the copies shared with them.
+  else if (canEdit === false) { clearTimeout(t); return enterShared(myId); }
   db.collection('entries').onSnapshot(snap => { clearTimeout(t); loaded = true; entries = snap.docs.map(d => d.data()).filter(e => e && e.id); render(); if (viewing && $('viewDlg').open) openView(viewing); queueSync(); },
     async err => { clearTimeout(t); if (user && err && /permission|denied/i.test(err.code + ' ' + err.message)) return enterShared(await user.id().catch(() => null)); loaded = true; $('list').replaceChildren(el('div', {class:'empty'}, 'Could not read entries: ' + (err.message || err))); });
   db.doc('meta/settings').onSnapshot(snap => { if (snap.exists || !(snap.metadata && snap.metadata.fromCache)) settingsLoaded = true; if (snap.exists) { settings = {...DEFAULTS, ...migrate(snap.data())}; applyTheme(); if ($('setDlg').open) renderSettings(); queueSync(); } }, () => {});

@@ -129,3 +129,16 @@ viewer's own Claude limits and asks consent on first use.
 
 Two switches in Settings: color scheme (Ink and Paper, Clear Deck, Night
 Watch) and mode (Light, Dark, System). Defaults: Clear Deck, System.
+
+## Team Logbook (added 2026-12-17)
+
+A Team Logbook is a separate artifact running the same app. `team/config` `{team: true, setupDone}` turns team mode on.
+
+- **Owners:** the account that created it plus everyone shared as Editor (db level admin). All owners have the same control. Usually the Chief of Staff creates it and adds the principal as Editor; the guided setup in Settings, Team walks through that.
+- **Teammates:** shared as Contributor (interact). They read and add entries and send requests to `requests/<their id>`. Viewer is read-only.
+- **Requests:** kinds `private`, `shareable`, `other`. Only an owner's Approve changes settings; a status a teammate writes does nothing.
+- **Private subjects:** entries with a Private tag are refused. Per-person sharing is off.
+- **Rules:** `entries` read view, write interact; `count` read view, write interact; `meta` read view, write admin; `team` read view, write admin; `requests` read admin, write admin; `requests/{self}` read interact, write interact.
+- **Limit:** only the creating account can delete the artifact or change who it's shared with. The Private-tag block is in the app, not the rules.
+
+Personal Logbooks add `team` read view, write admin, so nobody else can switch them into team mode.
