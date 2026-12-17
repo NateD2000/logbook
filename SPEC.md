@@ -182,3 +182,26 @@ Patterns opens on **This week**: the last 7 days against the 4 weeks before. It 
 The [Logbook template](https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu) is published from `dist/`. Setup creates a new Logbook by publishing the shell, then copying `app.css` and `app.js` on the server. An artifact can't copy `index.html` itself.
 
 Existing Logbooks stay single-file. Tests run against either: set `LOGBOOK_DIST=1` for `dist/`.
+
+## Tester feedback and weekly usage report (planned 2026-12-17, not built)
+
+Nate's rule: nothing reaches him without the tester's express OK, the tester can review everything first, and company confidential information is protected above all else.
+
+**Default off.** Setup asks once: "Send Nate feedback and a weekly usage summary? You see each one in full and nothing goes until you say Send." Choices: Yes, No. Revocable any time in Settings.
+
+**1. Direct feedback.** A Feedback button in the app and a "send Nate feedback" line in the skill. Claude drafts the note from the tester's own words only, never from entries, shows it in full, the tester edits, then taps Send. No entry text, titles, people, tags or subjects are ever attached.
+
+**2. Weekly usage report.** Built in the app by pure code (a USAGE block, tested like REVIEW), not by Claude reading entries:
+- Counts only, from fixed lists: entries saved by type (commitment, decision, win and so on), Ask uses, reviews opened, features used (map, accomplishments, team copy), errors seen.
+- One-tap ratings the tester gave that week (what worked, what didn't), fixed choices plus optional free text the tester types for the report.
+- Never: entry text, titles, people, tags, subject names, dates finer than the ISO week, company name, Private-tag counts.
+- "Topic categories" means a fixed generic list (for example Hiring, Budget, Operations, Strategy, Board, Customers), never the tester's own tags. Counts under 3 show as "under 3".
+- Shown word for word with Send, Edit, Skip. Skip sends nothing. A log of everything ever sent sits in Settings (meta/sentLog), so the tester can verify it.
+
+**3. Delivery.** Reuse the transport Nate's CSA Toolkit connector already has (per-report OK, fixed choices only, transparency log, small groups hidden) rather than a new server. Until that's ready, the fallback is a draft email to Nate that the tester sends from their own mailbox: no server holds anything.
+
+**Weak points to settle before build**
+- Anonymized is not anonymous with a handful of testers. Nate will know who sent what. Say "private by design, not anonymous" in the setup text.
+- A server that receives reports breaks the rule above that no server run by Nate holds member data. If the CSA Toolkit route is used, that rule changes and its operator note (relay and service on one server) applies.
+- Company approval: a tester using this at work should clear it with their company first. Setup says so.
+- Claude-written summaries can leak. That's why the report is built by code from counts, and Claude only drafts feedback from the tester's typed words.
