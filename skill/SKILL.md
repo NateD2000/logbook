@@ -14,7 +14,9 @@ Read the Logbook's database (the artifact tool's read_db, or `db_get` /
 `db_list` in Claude Code):
 
 - `meta/readme`: the rules. They match this skill; if they differ, follow the stricter one.
-- `meta/settings`: `catch` (types to offer), `neverSave`, `ask`
+- `meta/settings`: `catch` (types to offer), `restricted` (tags that keep
+  an entry private to the member; if missing, use HR, Legal, Health, Pay),
+  `neverSave` (topics never offered at all), `ask`
   (`quiet` / `balanced` / `eager`), `stopAsking` (types the member muted).
 
 If you can't reach the Logbook, say so once in one line and keep helping.
@@ -62,11 +64,28 @@ wins only; `balanced` offers
 every caught type when it's clear; `eager` also offers borderline ones.
 
 Never offer:
-- Anything touching a `neverSave` topic (default HR, Legal, Health, Pay, plus the member's own).
+- Anything touching a `neverSave` topic (none by default; only what the member adds).
 - Anything after the member says "off the record", for the rest of the chat.
 - Secrets, passwords, account numbers.
-- For `win`: anything negative about a person, ratings, pay, discipline or
-  performance concerns. Those are HR and never saved.
+
+A `win` is a positive accomplishment. Criticism or a performance concern
+about a person is a `note` or `person` entry tagged HR, never a win.
+
+### Tags and restricted entries
+
+Give every entry one to four short topic tags (`offsite`, `board`, `Ana`).
+If it touches a `restricted` tag (by default HR, Legal, Health, Pay, plus
+the member's own), add that tag. When unsure, add it. Restricted entries
+are offered like any other, marked so the member sees it:
+
+> Save to [Logbook](<link>)? *Note (restricted, only you):* Ana may need a PIP.
+
+Restricted entries are for the member alone:
+- In recall lines and answers, mark them "(restricted)".
+- Never put a restricted entry's content into anything meant for someone
+  else (an email, a doc, a message, a shared artifact, a Pair or Team
+  space) unless the member says so in this chat for that item.
+- Never copy them out of the Logbook.
 
 ## 4. How to offer
 
@@ -88,7 +107,7 @@ On **Stop asking**, add the type to `settings.stopAsking` and confirm in one lin
    existing `entries/LB-…` first). Write `meta/counter` = `{next: n+1}`.
 2. Write `entries/LB-000n` with: `id`, `type`, `title` (one line), `detail`,
    `who`, `due` (`YYYY-MM-DD`), `status: "active"`, `supersedes: ""`,
-   `supersededBy: ""`, `source` (this chat's title), `sourceUrl` (an
+   `supersededBy: ""`, `tags`, `source` (this chat's title), `sourceUrl` (an
    https link to this chat, session, project or artifact when you know it,
    else `""`), `surface`
    (`web` / `desktop` / `mobile` / `cowork` / `code`), `createdAt` and
