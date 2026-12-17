@@ -60,8 +60,11 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .sgroup h3{margin:0;font:700 15px/1.2 var(--hd)}
 .dfoot{position:sticky;bottom:-24px;background:var(--sf);padding:12px 0 0;margin-bottom:-4px}
 .starters{display:flex;flex-wrap:wrap;gap:8px}
-.zones{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.zones{grid-template-columns:1fr}}
-.zone{border:1px dashed var(--ln);border-radius:var(--r);padding:10px;min-height:84px;display:flex;flex-direction:column;gap:8px}
+.zones{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.zone{flex:1 1 0;min-width:180px;border:1px dashed var(--ln);border-radius:var(--r);padding:10px;min-height:64px;display:flex;flex-direction:column;gap:8px}
+.chip.tg{background:hsl(var(--h) 70% 50% / .16);border-color:hsl(var(--h) 65% 50% / .7);color:var(--tx)}
+.chip.tg.lockd{border-width:2px}
+.chip.tg.dim{opacity:.25}.chip.tg.hit{outline:2px solid var(--ac);outline-offset:1px}
 .zone.priv{background:var(--sf2)}.zone.over{border-color:var(--ac);border-style:solid}
 .zh{font-size:13px;font-weight:600}
 .chip[draggable=true]{cursor:grab}
@@ -216,6 +219,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="sgroup">
       <h3>Private and shareable</h3>
       <div class="note">Entries with a Private tag are only yours. No one you share with ever sees them, even if you give them that subject later, unless you move the tag to Shareable. Drag a tag between the boxes, or select it to move it.</div>
+      <label for="sTagFind">Find a tag<input type="search" id="sTagFind" placeholder="Type to highlight matching tags" autocomplete="off"></label>
       <div class="zones">
         <div class="zone priv" id="zPriv" data-zone="priv"><div class="zh">Private: only you</div><div class="row" id="sPriv"></div></div>
         <div class="zone" id="zShare" data-zone="share"><div class="zh">Shareable</div><div class="row" id="sShare"></div></div>
@@ -463,7 +467,9 @@ function saveSettings() {
 function seg(id, opts, key) {
   $(id).replaceChildren(...Object.entries(opts).map(([k, l]) => el('button', {type:'button', class: settings[key] === k ? 'on' : '', 'aria-pressed': String(settings[key] === k), onclick: () => { settings = {...settings, [key]: k}; saveSettings(); }}, l)));
 }
-function tagChip(t, cls, onclick) { return el('button', {type:'button', class:'chip sm ' + cls, onclick}, t); }
+// Same tag, same color in both boxes, so a moved tag is easy to follow.
+const tagHue = t => { let h = 0; for (const c of String(t).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return (h * 137) % 360; };
+function tagChip(t, priv, onclick) { const q = ($('sTagFind').value || '').trim().toLowerCase(); const c = el('button', {type:'button', class:'chip sm tg' + (priv ? ' lockd' : '') + (q ? (String(t).toLowerCase().includes(q) ? ' hit' : ' dim') : ''), style:'--h:' + tagHue(t), onclick}, priv ? '🔒 ' + t : t); return c; }
 function moveTag(t, toPriv) {
   const low = x => x.toLowerCase() !== t.toLowerCase(), off = settings.restrictedOff || [];
   settings = toPriv ? {...settings, restricted: [...settings.restricted.filter(low), t], restrictedOff: off.filter(low)} : {...settings, restricted: settings.restricted.filter(low), restrictedOff: [...off.filter(low), t]};
@@ -478,9 +484,11 @@ function renderSettings() {
   const priv = settings.restricted, pl = priv.map(x => x.toLowerCase());
   const share = [...new Map([...(settings.restrictedOff || []), ...entries.flatMap(e => e.tags || [])].filter(t => !pl.includes(String(t).toLowerCase())).map(t => [String(t).toLowerCase(), String(t)])).values()].sort((x, y) => x.localeCompare(y));
   const drag = (c, t) => { c.draggable = true; c.addEventListener('dragstart', ev => ev.dataTransfer.setData('text/plain', t)); return c; };
-  $('sPriv').replaceChildren(...(priv.length ? priv.map(t => drag(tagChip(t, 'block', () => moveTag(t, false)), t)) : [el('span', {class:'note'}, 'No private tags.')]));
-  $('sShare').replaceChildren(...(share.length ? share.map(t => drag(tagChip(t, '', () => moveTag(t, true)), t)) : [el('span', {class:'note'}, 'Tags you use show up here.')]));
-  for (const c of $('sPriv').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent + ': private. Select to make shareable.');
+  $('sPriv').replaceChildren(...(priv.length ? priv.map(t => drag(tagChip(t, true, () => moveTag(t, false)), t)) : [el('span', {class:'note'}, 'No private tags.')]));
+  $('sShare').replaceChildren(...(share.length ? share.map(t => drag(tagChip(t, false, () => moveTag(t, true)), t)) : [el('span', {class:'note'}, 'Tags you use show up here.')]));
+  // Each box grows with how many tags it holds.
+  $('zPriv').style.flexGrow = 2 + priv.length; $('zShare').style.flexGrow = 2 + share.length;
+  for (const c of $('sPriv').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent.replace('🔒 ', '') + ': private. Select to make shareable.');
   for (const c of $('sShare').querySelectorAll('.chip')) c.setAttribute('aria-label', c.textContent + ': shareable. Select to make private.');
   $('sWeekly').checked = !!settings.weeklyReview;
   if (typeof renderSharing === 'function') renderSharing();
@@ -499,6 +507,7 @@ function addOnEnter(id, key) {
     ev.target.value = '';
   });
 }
+$('sTagFind').addEventListener('input', renderSettings);
 addOnEnter('sOther', 'restricted'); addOnEnter('sHardIn', 'neverSave'); addOnEnter('sExtraIn', 'catchExtra');
 $('sWeekly').addEventListener('change', ev => { settings = {...settings, weeklyReview: ev.target.checked}; saveSettings(); });
 $('sReviewNow').addEventListener('click', () => { $('setDlg').close(); askNow(REVIEW_PROMPT); });
