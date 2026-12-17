@@ -22,12 +22,16 @@ td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-a
 </style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="/logbook/terms">Terms</a><a href="${SOURCE}">Source code</a></nav>
 ${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
 
-export const home = ({ error, done }) => page("Logbook", `
+// "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
+const ssoButtons = (sso = [], purpose, q = "") => sso.length ? `<p class="row" style="display:flex;gap:8px;flex-wrap:wrap">${sso.map((p) =>
+  `<a class="btn" href="/logbook/sso/start?${esc(new URLSearchParams({ provider: p.id, purpose, ...(q ? { q } : {}) }))}">Continue with ${esc(p.name)}</a>`).join("")}</p><p class="mut">Or use your email:</p>` : "";
+
+export const home = ({ error, done, sso }) => page("Logbook", `
 <h1>Logbook</h1><p>A running record of your commitments, decisions, deadlines and wins, kept inside your own Claude account. Claude offers to save things as they come up in any chat, reminds you of what applies before you plan or decide, and runs a short weekly review.</p>
 <div class="card"><b>Your Logbook stays yours.</b> It lives in your Claude account. This site and its developer can't read it. The connector only hands Claude the instructions and the blank template. <a href="/logbook/privacy">What's kept, exactly</a></div>
 <h2>Request access</h2>${done ? `<div class="card">Thanks. If your address is approved, you'll get an email with setup steps.</div>` : `
-<p class="mut">It's a small test. The developer approves each tester.</p>
-<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button>
+<p class="mut">It's a small test. The developer approves each tester. Requesting access means you're 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>
+${ssoButtons(sso, "request")}<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button>
 <label class="mut" style="flex-basis:100%"><input type="checkbox" name="agree" value="yes" required style="width:auto;flex:none;min-width:0;margin-right:6px"> I'm 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</label></form>
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 <p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`);
@@ -36,14 +40,16 @@ export const setup = () => page("Set up", `
 <h1>Set up your Logbook</h1><p>About five minutes. You need an approved email address.</p>
 <h2>1. Add the connector</h2>
 <div class="card"><b>Claude Pro or Max:</b> open <a href="https://claude.ai/customize/connectors">claude.ai, Connectors</a>, select <b>+ Add</b>, then <b>Add custom connector</b>. Paste <code>${CONNECTOR}</code>, then <b>Continue</b> and <b>Add</b>.<br><br>
-<b>Claude Team or Enterprise:</b> an Owner adds it once under <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>. Then you find it under Connectors and select <b>Connect</b>. <a href="/logbook/it">Send your admin the IT kit.</a></div>
-<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Enter your email, then the 6-digit code we email you. No password.</p>
+<b>Claude Team or Enterprise:</b> members can't add custom connectors themselves; that's Claude's rule. An Owner adds it once under <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>. Then you find it under Connectors, select <b>Connect</b>, and sign in with your own account. Everyone signs in separately; nothing is shared between members. <a href="/logbook/it">Send your admin the IT kit.</a><br><br>
+<b>Or add it yourself in Claude Code</b> (any plan, unless your admin has locked this): <code>claude mcp add --transport http logbook ${CONNECTOR}</code>. Your Logbook still lives on claude.ai, so the full experience is there.</div>
+<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google or Microsoft, or enter your email and the 6-digit code we email you. No password.</p>
 <h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
 <h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or the developer remove your access</td></tr>
 <tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
+<tr><td>If you sign in with Google or Microsoft: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
 <tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
 <tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So the developer can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
 
@@ -61,7 +67,7 @@ export const privacy = () => page("Privacy", `
 <li><b>Nightly re-check.</b> Each night, stored text is checked again with the current rules, and anything that fails is deleted.</li></ol>
 <h2>How it's used</h2><p>Only to let you sign in, to email you sign-in codes and access decisions, and to improve the Logbook from what you chose to send. Never sold, rented or shared for advertising. No profiling and no automated decisions about you.</p>
 <h2>Who can see it</h2><p>Only the developer, after signing in with a code sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
-<h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
+<h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google or Microsoft, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
 <h2>Security</h2><p>HTTPS only. Codes and tokens are stored only as one-way hashes. Approved emails only, with limits on codes and tries. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
 <h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. To close your access and delete your email address too, or for any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
 <h2>Children</h2><p>The service is for people 18 and older. We don't knowingly collect data from anyone younger. If you think we have, email us and we'll delete it.</p>
@@ -77,7 +83,7 @@ I'd like to try Logbook, a free open-source tool that helps Claude keep track of
 What it is: a Claude artifact that lives in my own Claude account, plus a remote MCP connector that gives Claude the setup instructions and a blank template. The connector cannot read my Logbook or my chats.
 
 Connector URL: ${CONNECTOR}
-Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by emailed one-time code.
+Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google or Microsoft sign-in or an emailed one-time code.
 Data it keeps: my email address, and only the feedback or usage counts I choose to send, after I've read the exact text. No company data. Details: https://nateholmes.ai/logbook/privacy
 Admin guide: https://nateholmes.ai/logbook/it
 Source code (GPL-3.0): ${SOURCE}
@@ -94,7 +100,7 @@ export const itkit = () => page("For IT", `
 <tr><td>What it is</td><td>A Claude artifact in the user's own account, plus a remote MCP connector that delivers the instructions (skill) and the template link</td></tr>
 <tr><td>Connector URL</td><td><code>${CONNECTOR}</code></td></tr>
 <tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on the developer's Cloudflare account. HTTPS on port 443</td></tr>
-<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
+<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google or Microsoft (OpenID Connect, signed ID token checked on the server, verified email only, no client secret held), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
 <tr><td>Access</td><td>Only addresses the developer approves. Removing a user deletes their tokens and everything they sent</td></tr>
 <tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
 <tr><td>Data kept</td><td>See the table below</td></tr>
@@ -102,6 +108,7 @@ export const itkit = () => page("For IT", `
 <tr><td>Source</td><td><a href="${SOURCE}">${SOURCE}</a>, GPL-3.0</td></tr></table>
 <h2>Data kept</h2>${KEPT}
 <h2>Adding it</h2><p><b>Team and Enterprise:</b> an Owner (or, on Enterprise, a custom role with access to manage connectors) opens <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>, selects Add, Custom, Web, pastes the URL, then Continue and Add. Members then connect it themselves from their Connectors page.</p>
+<p><b>Claude Code:</b> users can add it themselves with <code>claude mcp add --transport http logbook ${CONNECTOR}</code>, unless your managed settings restrict MCP servers.</p>
 <p><b>Pro and Max:</b> the user adds it under <a href="https://claude.ai/customize/connectors">Connectors</a>, <b>+ Add</b>, <b>Add custom connector</b>.</p>
 <p class="mut">Claude connects to remote connectors from Anthropic's cloud, not from the user's device. Anthropic documents this in <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Get started with custom connectors</a>.</p>
 <h2>Questions</h2><p>Email ${mailto}, or read the code. <a href="/logbook/privacy">Privacy details</a> · <a href="/logbook/terms">Terms</a></p>`);
@@ -121,9 +128,9 @@ export const terms = () => page("Terms", `
 <h2>10. Law and changes</h2><p>Colorado law governs these terms, without regard to conflict-of-law rules, and courts in Colorado decide any dispute. If part of these terms can't be enforced, the rest still applies. We may update these terms by posting a new version here with a new date. Using the service after that means you accept them.</p>
 <h2>11. Contact</h2><p>${mailto}</p>`);
 
-export function signin({ step, email = "", error = "" }) {
+export function signin({ step, email = "", error = "", sso, q = "" }) {
   const body = step === "email"
-    ? `<p>Enter your approved email. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
+    ? `${ssoButtons(sso, "signin", q)}<p>Enter your approved email. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
        <input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="you@example.com"><p><button>Send code</button></p></form>
        <p class="mut">Not approved yet? <a href="/logbook">Request access</a>. Signing in means you agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>`
     : `<p>If <b>${esc(email)}</b> is approved, a code is on its way. It works once, for 15 minutes.</p><form method="post"><input type="hidden" name="step" value="code">
@@ -132,9 +139,9 @@ export function signin({ step, email = "", error = "" }) {
   return page("Sign in", `<h1>Sign in to Logbook</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${body}`);
 }
 
-export function adminPage({ step, email = "", error = "", accounts = [], reports = [] }) {
+export function adminPage({ step, email = "", error = "", accounts = [], reports = [], sso }) {
   if (step !== "in") return page("Admin", `<h1>Admin</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${step === "email"
-    ? `<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required aria-label="Email"><p><button>Send code</button></p></form>`
+    ? `${ssoButtons(sso, "admin")}<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required aria-label="Email"><p><button>Send code</button></p></form>`
     : `<p>If that's the admin address, a code is on its way.</p><form method="post"><input type="hidden" name="step" value="code"><input type="hidden" name="email" value="${esc(email)}">
        <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code"><p><button>Sign in</button></p></form>`}`);
   const btn = (e, action, label, ghost) => `<form method="post" style="display:inline"><input type="hidden" name="email" value="${esc(e)}"><input type="hidden" name="action" value="${action}"><button${ghost ? ' class="ghost"' : ""}>${label}</button></form>`;

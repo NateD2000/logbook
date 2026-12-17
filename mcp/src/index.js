@@ -1,6 +1,7 @@
 // Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
 import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
 import { page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
+import { PROVIDERS, enabled, verifyIdToken } from "./sso.js";
 
 const BASE = "/logbook";
 const ORIGIN = "https://nateholmes.ai";
@@ -72,20 +73,25 @@ async function authorize(request, env, url) {
   const q = url.searchParams;
   const bad = await checkAuthorize(env, q);
   if (bad) return html(page("Sign in", `<p>${esc(bad)}</p>`), 400);
-  if (request.method !== "POST") return html(signin({ step: "email" }));
+  const sso = enabled(env), qs = q.toString();
+  if (request.method !== "POST") return html(signin({ step: "email", sso, q: qs }));
   const f = await request.formData();
   const email = cleanEmail(f.get("email"));
-  if (!email) return html(signin({ step: "email", error: "Enter a valid email." }));
+  if (!email) return html(signin({ step: "email", error: "Enter a valid email.", sso, q: qs }));
   const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
   const approved = acct && acct.status === "approved";
   if (f.get("step") === "email") {
-    if (approved && !(await sendCode(env, email, "signin"))) return html(signin({ step: "email", error: "Too many codes this hour. Try again later." }));
+    if (approved && !(await sendCode(env, email, "signin"))) return html(signin({ step: "email", error: "Too many codes this hour. Try again later.", sso, q: qs }));
     return html(signin({ step: "code", email }));  // same answer whether or not the address is approved
   }
   if (!approved || !(await useCode(env, email, "signin", f.get("code")))) return html(signin({ step: "code", email, error: "That code didn't work. Check it, or request a new one." }));
+  return grantRedirect(env, q, acct.alias);
+}
+
+async function grantRedirect(env, q, alias) {
   const code = rand();
   await run(env, "INSERT INTO grants(hash,client_id,redirect_uri,challenge,alias,expires) VALUES(?,?,?,?,?,?)",
-    await sha(code), q.get("client_id"), q.get("redirect_uri"), q.get("code_challenge"), acct.alias, now() + AUTH_CODE_TTL);
+    await sha(code), q.get("client_id"), q.get("redirect_uri"), q.get("code_challenge"), alias, now() + AUTH_CODE_TTL);
   const to = new URL(q.get("redirect_uri"));
   to.searchParams.set("code", code);
   if (q.get("state")) to.searchParams.set("state", q.get("state"));
@@ -171,8 +177,13 @@ async function callTool(name, a, env, alias) {
 async function requestAccess(request, env) {
   const f = await request.formData();
   const email = cleanEmail(f.get("email"));
-  if (!email) return html(home({ error: "Enter a valid email." }), 400);
-  if (f.get("agree") !== "yes") return html(home({ error: "Please confirm you're 18 or older and agree to the Terms and Privacy Policy." }), 400);
+  if (!email) return html(home({ error: "Enter a valid email.", sso: enabled(env) }), 400);
+  if (f.get("agree") !== "yes") return html(home({ error: "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.", sso: enabled(env) }), 400);
+  await addRequest(env, email);
+  return html(home({ done: true })); // same answer for new, pending and existing addresses
+}
+
+async function addRequest(env, email) {
   const existing = await one(env, "SELECT status FROM accounts WHERE email=?", email);
   if (!existing) {
     await run(env, "INSERT INTO accounts(email,alias,status,requested_at) VALUES(?,?,?,?)", email, "tester-" + rand(4).toLowerCase(), "pending", now());
@@ -180,7 +191,58 @@ async function requestAccess(request, env) {
     await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(t), "approve", email, "", now() + APPROVE_TTL);
     await mail(env, env.NOTIFY_TO, "Logbook access request", `${email} asked for access to the Logbook demo.\n\nApprove or decline with one tap (link works once, for 3 days): ${ISSUER}/approve?t=${t}\n\nAll requests: ${ISSUER}/admin`);
   }
-  return html(home({ done: true })); // same answer for new, pending and existing addresses
+}
+
+// ---- Continue with Google / Microsoft (see sso.js) -------------------------------------
+const SSO_TTL = 600, SSO_PURPOSES = ["admin", "request", "signin"];
+
+async function ssoStart(env, url) {
+  const provider = url.searchParams.get("provider"), purpose = url.searchParams.get("purpose");
+  const p = PROVIDERS[provider];
+  if (!p || !env[p.env] || !SSO_PURPOSES.includes(purpose)) return html(page("Sign in", "<p>That sign-in option isn't available.</p>"), 400);
+  const ctx = purpose === "signin" ? String(url.searchParams.get("q") || "") : "";
+  if (purpose === "signin") { const bad = await checkAuthorize(env, new URLSearchParams(ctx)); if (bad) return html(page("Sign in", `<p>${esc(bad)}</p>`), 400); }
+  const state = rand(), nonce = rand(), browser = rand();
+  await run(env, "INSERT INTO sso(state,nonce,browser,provider,purpose,ctx,expires) VALUES(?,?,?,?,?,?,?)", await sha(state), await sha(nonce), await sha(browser), provider, purpose, ctx, now() + SSO_TTL);
+  const to = new URL(p.auth);
+  for (const [k, v] of Object.entries({ client_id: env[p.env], redirect_uri: ISSUER + "/sso/callback", response_type: "id_token", response_mode: "form_post", scope: "openid email", state, nonce, prompt: "select_account" })) to.searchParams.set(k, v);
+  // SameSite=None: the provider posts back cross-site, and this cookie proves it's the same browser.
+  return new Response(null, { status: 302, headers: { Location: to.toString(), "Set-Cookie": `lb_sso=${browser}; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=${SSO_TTL}` } });
+}
+
+async function ssoCallback(request, env) {
+  const fail = (msg) => html(page("Sign in", `<p>${esc(msg)}</p><p><a href="${BASE}">Logbook home</a></p>`), 400);
+  const f = await request.formData();
+  const h = await sha(String(f.get("state") || ""));
+  const row = await one(env, "SELECT * FROM sso WHERE state=?", h);
+  await run(env, "DELETE FROM sso WHERE state=?", h); // one use only
+  if (!row || row.expires < now()) return fail("That sign-in expired. Start again.");
+  const c = /(?:^|;\s*)lb_sso=([^;]+)/.exec(request.headers.get("Cookie") || "");
+  if (!c || (await sha(c[1])) !== row.browser) return fail("That sign-in was started in another browser. Start again here.");
+  if (f.get("error")) return fail("Sign-in was cancelled.");
+  const p = PROVIDERS[row.provider];
+  let claims;
+  try { claims = await verifyIdToken(f.get("id_token"), row.provider, env[p.env], env.FETCH || fetch); } catch { return fail("We couldn't verify that sign-in. Start again."); }
+  if (!claims.nonce || (await sha(claims.nonce)) !== row.nonce) return fail("We couldn't verify that sign-in. Start again.");
+  const email = cleanEmail(p.email(claims));
+  if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email code instead.`);
+  const clear = `lb_sso=; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=0`;
+  if (row.purpose === "admin") {
+    if (email !== env.NOTIFY_TO.toLowerCase()) return fail("That account isn't the admin.");
+    const s = rand();
+    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
+    // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.
+    const res = html(page("Admin", `<meta http-equiv="refresh" content="0;url=${BASE}/admin"><p>Signed in. <a href="${BASE}/admin">Open Admin</a></p>`));
+    res.headers.append("Set-Cookie", `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}`);
+    res.headers.append("Set-Cookie", clear);
+    return res;
+  }
+  if (row.purpose === "request") { await addRequest(env, email); return html(home({ done: true })); }
+  const q = new URLSearchParams(row.ctx);
+  if (await checkAuthorize(env, q)) return fail("This sign-in link isn't valid. Remove the connector and add it again.");
+  const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
+  if (!acct || acct.status !== "approved") return html(page("Sign in", `<p><b>${esc(email)}</b> isn't approved yet. <a href="${BASE}">Request access</a>, then try again once it's approved.</p>`), 403);
+  return grantRedirect(env, q, acct.alias);
 }
 
 // ---- admin (the developer only) ----------------------------------------------------------------
@@ -229,7 +291,7 @@ async function admin(request, env, url) {
   if (foreign(request)) return html(page("Admin", "<p>Refused.</p>"), 403);
   const f = isPost ? await request.formData() : null;
   if (!(await adminSession(request, env))) {
-    if (!isPost) return html(adminPage({ step: "email" }));
+    if (!isPost) return html(adminPage({ step: "email", sso: enabled(env) }));
     const email = cleanEmail(f.get("email"));
     const isAdmin = email && email === env.NOTIFY_TO.toLowerCase();
     if (f.get("step") === "email") { if (isAdmin) await sendCode(env, email, "admin"); return html(adminPage({ step: "code", email })); }
@@ -260,6 +322,7 @@ export async function sweep(env) {
   await run(env, "DELETE FROM tokens WHERE expires<?", now());
   await run(env, "DELETE FROM grants WHERE expires<?", now());
   await run(env, "DELETE FROM codes WHERE expires<?", now());
+  await run(env, "DELETE FROM sso WHERE expires<?", now());
   await run(env, "DELETE FROM sends WHERE at<?", now() - 86400);
 }
 
@@ -268,7 +331,7 @@ export async function route(request, env) {
   const p = url.pathname.replace(/\/$/, "") || "/";
   if (p === `/.well-known/oauth-protected-resource${BASE}/mcp`) return json({ resource: RESOURCE, authorization_servers: [ISSUER], bearer_methods_supported: ["header"], resource_name: "Logbook" });
   if (p === `/.well-known/oauth-authorization-server${BASE}`) return json(serverMeta());
-  if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : html(home({}));
+  if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : html(home({ sso: enabled(env) }));
   if (p === `${BASE}/setup`) return html(setup());
   if (p === `${BASE}/privacy`) return html(privacy());
   if (p === `${BASE}/terms`) return html(terms());
@@ -279,6 +342,8 @@ export async function route(request, env) {
   if (p === `${BASE}/token` && request.method === "POST") return token(request, env);
   if (p === `${BASE}/admin`) return admin(request, env, url);
   if (p === `${BASE}/approve`) return approveLink(request, env, url);
+  if (p === `${BASE}/sso/start`) return ssoStart(env, url);
+  if (p === `${BASE}/sso/callback` && request.method === "POST") return ssoCallback(request, env);
   return html(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
 }
 
