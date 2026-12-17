@@ -104,3 +104,12 @@ Use the test copy and a second account in your organization.
 | TM3 | Share with a teammate as Contributor | They add an entry; no Settings; Request a change shows |
 | TM4 | Teammate requests "Make board Private" | Owner sees it under Settings, Team; nothing changes until Approve |
 | TM5 | Save an entry tagged HR | Refused: Private subjects stay in your own Logbook |
+
+## Weekly review and accomplishments (added 2026-12-17)
+
+| # | Do | Expect |
+|---|----|--------|
+| WR1 | Patterns, This week (test copy) | The two offsite decisions show under "may conflict"; board and Marcus are trending up |
+| WR2 | Accomplishments, This year, Everyone | 5 wins; Hiring pipeline 42 → 51 (+9) |
+| WR3 | Accomplishments, Priya | Only Priya's win |
+| WR4 | Draft review write-up with Claude | A grouped write-up that links each entry |

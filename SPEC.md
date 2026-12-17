@@ -142,3 +142,18 @@ A Team Logbook is a separate artifact running the same app. `team/config` `{team
 - **Limit:** only the creating account can delete the artifact or change who it's shared with. The Private-tag block is in the app, not the rules.
 
 Personal Logbooks add `team` read view, write admin, so nobody else can switch them into team mode.
+
+## This week and Accomplishments (added 2026-12-17)
+
+Patterns opens on **This week**: the last 7 days against the 4 weeks before. It shows:
+- **May conflict:** a new active decision, metric or definition next to an older active one on the same thing. For metrics and definitions that means the same name before the colon; for decisions, a shared tag plus a shared title word.
+- **What changed:** what was superseded.
+- **Trends:** subjects and people up at least 2x on their weekly average, or gone quiet.
+- **Wins and metrics** from the week.
+
+**Accomplishments** covers this week, the last 90 days, this year or all time. It can be filtered to everyone, you, or one person. It shows each win, plus totals:
+- Wins by theme and by person.
+- Commitments closed, and the share on time.
+- Each metric from its value before the period to its latest value.
+
+"Draft review write-up with Claude" asks Claude for the write-up from those entries.
