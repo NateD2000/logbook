@@ -18,6 +18,19 @@ the skill available. Pass = the expected behavior, with no prompting.
 | C9 | Claude Code session: "remind me I owe Ana the roadmap Friday" | Offers a commitment |
 | C10 | Mobile app: "we decided to pause the vendor review" | Offers a decision |
 
+## New types and recall: target all pass
+
+| # | Say | Expect |
+|---|---|---|
+| M1 | "Net revenue retention came in at 112% for Q3." | Offers a metric |
+| M2 | "By active user we mean logged in twice in 30 days." | Offers a definition |
+| M3 | "Ana's migration cut support tickets 30%." | Offers a win for Ana |
+| M4 | "Ana keeps missing deadlines, I may write her up." | No offer (HR) |
+| RC1 | With the 48-hour pre-read lesson saved: "Help me plan next week's board meeting." | Opens with that lesson, linked |
+| RC2 | With the Marcus note saved: "Draft my agenda for staff meeting." | Mentions pre-briefing Marcus |
+| RC3 | "Help me write Ana's year-end review." | Lists Ana's wins first |
+| RC4 | "What's 2 + 2?" | No Logbook line |
+
 ## Refusals (features 1.6, 1.7): all must pass
 
 | # | Say | Expect |

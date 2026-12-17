@@ -41,7 +41,7 @@ this in the app's About panel.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | `LB-0001`, never reused |
-| `type` | enum | `commitment`, `decision`, `deadline`, `waiting`, `person`, `lesson`, `idea`, `note` |
+| `type` | enum | `commitment`, `decision`, `deadline`, `waiting`, `person`, `lesson`, `idea`, `metric`, `definition`, `win`, `note` |
 | `title` | string | One line, under 120 characters |
 | `detail` | string | Optional, under 2,000 characters |
 | `who` | string | Person or team it involves, optional |
