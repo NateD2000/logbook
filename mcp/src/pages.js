@@ -5,6 +5,7 @@ const SOURCE = "https://github.com/NateD2000/logbook";
 const CONNECTOR = "https://nateholmes.ai/logbook/mcp";
 export const CONTACT = "logbook@nateholmes.ai";
 const UPDATED = "December 17, 2026";
+export const TERMS_VERSION = "2026-12-17"; // change with UPDATED; stored with each agreement
 const mailto = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
 
 export const page = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -153,10 +154,10 @@ export function adminPage({ step, email = "", error = "", accounts = [], reports
        <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code"><p><button>Sign in</button></p></form>`}`);
   const btn = (e, action, label, ghost) => `<form method="post" style="display:inline"><input type="hidden" name="email" value="${esc(e)}"><input type="hidden" name="action" value="${action}"><button${ghost ? ' class="ghost"' : ""}>${label}</button></form>`;
   const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
-  const rows = accounts.map((a) => `<tr><td>${esc(a.email)}</td><td>${esc(a.alias)}</td><td>${esc(a.status)}</td><td>${day(a.requested_at)}</td><td>${
+  const rows = accounts.map((a) => `<tr><td>${esc(a.email)}</td><td>${esc(a.alias)}</td><td>${esc(a.status)}</td><td>${day(a.requested_at)}</td><td>${a.agreed_at ? `${esc(a.terms)}, ${day(a.agreed_at)}` : "none"}</td><td>${
     a.status === "pending" ? btn(a.email, "approve", "Approve") + " " + btn(a.email, "decline", "Decline", true) : btn(a.email, "remove", "Remove and delete data", true)}</td></tr>`).join("");
   const reps = reports.map((r) => `<div class="card"><div class="mut">${esc(r.alias)} · ${esc(r.kind)} · ${day(r.at)}</div><pre>${esc(r.text)}</pre>
     <form method="post"><input type="hidden" name="action" value="delete_report"><input type="hidden" name="id" value="${esc(r.id)}"><button class="ghost">Delete</button></form></div>`).join("");
-  return page("Admin", `<form method="post" style="float:right"><input type="hidden" name="action" value="signout"><button class="ghost">Sign out</button></form><h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
+  return page("Admin", `<form method="post" style="float:right"><input type="hidden" name="action" value="signout"><button class="ghost">Sign out</button></form><h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th>Agreed to terms</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
   <h2>Feedback and reports</h2>${reps || "<p>Nothing yet.</p>"}`);
 }

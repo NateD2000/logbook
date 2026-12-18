@@ -1,6 +1,6 @@
 // Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
 import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
-import { page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
+import { TERMS_VERSION, page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
 import { PROVIDERS, enabled, verifyIdToken } from "./sso.js";
 
 const BASE = "/logbook";
@@ -89,6 +89,7 @@ async function authorize(request, env, url) {
 }
 
 async function grantRedirect(env, q, alias) {
+  await run(env, "UPDATE accounts SET terms=?, agreed_at=? WHERE alias=?", TERMS_VERSION, now(), alias); // signing in is agreeing to the current terms
   const code = rand();
   await run(env, "INSERT INTO grants(hash,client_id,redirect_uri,challenge,alias,expires) VALUES(?,?,?,?,?,?)",
     await sha(code), q.get("client_id"), q.get("redirect_uri"), q.get("code_challenge"), alias, now() + AUTH_CODE_TTL);
@@ -183,10 +184,12 @@ async function requestAccess(request, env) {
   return html(home({ done: true })); // same answer for new, pending and existing addresses
 }
 
+// Every path here (form checkbox, or "Continue with" under the agreement notice) is an agreement to the terms, so it's recorded.
 async function addRequest(env, email) {
   const existing = await one(env, "SELECT status FROM accounts WHERE email=?", email);
+  if (existing) await run(env, "UPDATE accounts SET terms=?, agreed_at=? WHERE email=?", TERMS_VERSION, now(), email);
   if (!existing) {
-    await run(env, "INSERT INTO accounts(email,alias,status,requested_at) VALUES(?,?,?,?)", email, "tester-" + rand(4).toLowerCase(), "pending", now());
+    await run(env, "INSERT INTO accounts(email,alias,status,requested_at,terms,agreed_at) VALUES(?,?,?,?,?,?)", email, "tester-" + rand(4).toLowerCase(), "pending", now(), TERMS_VERSION, now());
     const t = rand();
     await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(t), "approve", email, "", now() + APPROVE_TTL);
     await mail(env, env.NOTIFY_TO, "Logbook access request", `${email} asked for access to the Logbook demo.\n\nApprove or decline with one tap (link works once, for 3 days): ${ISSUER}/approve?t=${t}\n\nAll requests: ${ISSUER}/admin`);
@@ -327,7 +330,7 @@ async function admin(request, env, url) {
     }
     return new Response(null, { status: 303, headers: { Location: `${BASE}/admin` } });
   }
-  const accounts = await all(env, "SELECT email,alias,status,requested_at FROM accounts ORDER BY requested_at DESC");
+  const accounts = await all(env, "SELECT email,alias,status,requested_at,terms,agreed_at FROM accounts ORDER BY requested_at DESC");
   const reports = await all(env, "SELECT id,alias,kind,text,at FROM reports ORDER BY at DESC LIMIT 200");
   return html(adminPage({ step: "in", accounts, reports }));
 }

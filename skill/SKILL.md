@@ -64,7 +64,7 @@ Read the Logbook's database (the artifact tool's read_db, or `db_get` /
   an entry private to the member; if missing, use HR, Legal, Health, Pay),
   `neverSave` (topics never offered at all), `ask`
   (`quiet` / `balanced` / `eager`), `stopAsking` (types the member muted),
-  `teamLink` (`{url, types, tags}`: their Team Logbook and what to copy into it).
+  `teamLink` (`{url, types, tags}`: their Team Logbook and what to copy into it), `privateNoticeShown` (the one-time Private reminder in section 3 was given).
 - `meta/teamOutbox` (`{ids}`): entries the member sent with Send to Team. Copy
   them now (section 11), then clear the list.
 
@@ -138,6 +138,12 @@ Restricted entries are for the member alone:
   else (an email, a doc, a message, a shared artifact, a Pair or Team
   space) unless the member says so in this chat for that item.
 - Never copy them out of the Logbook.
+
+The first time the member saves a Private entry (`meta/settings.privateNoticeShown`
+is not true), add one line after the save, then set it to true:
+
+> Private entries stay in your own Claude account. Follow your employer's rules
+> before recording HR, legal, health or pay matters about other people.
 
 Sharing: the member shares subjects with people from the app's Settings.
 If asked how, point them there: Share the Logbook as a Viewer (never an
