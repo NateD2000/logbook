@@ -150,6 +150,6 @@ export function adminPage({ step, email = "", error = "", accounts = [], reports
     a.status === "pending" ? btn(a.email, "approve", "Approve") + " " + btn(a.email, "decline", "Decline", true) : btn(a.email, "remove", "Remove and delete data", true)}</td></tr>`).join("");
   const reps = reports.map((r) => `<div class="card"><div class="mut">${esc(r.alias)} · ${esc(r.kind)} · ${day(r.at)}</div><pre>${esc(r.text)}</pre>
     <form method="post"><input type="hidden" name="action" value="delete_report"><input type="hidden" name="id" value="${esc(r.id)}"><button class="ghost">Delete</button></form></div>`).join("");
-  return page("Admin", `<h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
+  return page("Admin", `<form method="post" style="float:right"><input type="hidden" name="action" value="signout"><button class="ghost">Sign out</button></form><h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
   <h2>Feedback and reports</h2>${reps || "<p>Nothing yet.</p>"}`);
 }

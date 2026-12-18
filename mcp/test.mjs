@@ -201,6 +201,10 @@ const adm = r.headers.get("Set-Cookie").split(",").map((x) => x.trim()).find((x)
 assert.match(adm, /SameSite=Strict/);
 assert.match(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Feedback and reports/);
 assert.equal((await cb(s, await jwt(g(s)))).status, 400, "state works once");
+assert.match(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Sign out/);
+r = await req("/logbook/admin", { method: "POST", headers: { Cookie: adm.split(";")[0], Origin: O }, body: form({ action: "signout" }) });
+assert.match(r.headers.get("Set-Cookie"), /lb_admin=;.*Max-Age=0/);
+assert.doesNotMatch(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Feedback and reports/, "signed out token is dead");
 
 // request access with Google
 s = await start("google", "request");

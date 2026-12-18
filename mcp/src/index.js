@@ -315,6 +315,11 @@ async function admin(request, env, url) {
   }
   if (isPost) {
     const email = cleanEmail(f.get("email")), act = f.get("action");
+    if (act === "signout") {
+      const c = /(?:^|;\s*)lb_admin=([^;]+)/.exec(request.headers.get("Cookie") || "");
+      await run(env, "DELETE FROM tokens WHERE hash=? AND kind='admin'", await sha(c[1]));
+      return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": `lb_admin=; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0` } });
+    }
     if (act === "approve" && email) await decide(env, email, "approve");
     else if ((act === "decline" || act === "remove") && email) await decide(env, email, "decline");
     else if (act === "delete_report") {
