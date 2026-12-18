@@ -24,4 +24,4 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 Only the developer, signed in with an emailed code. Notices carry no contents. Email goes through Cloudflare's email service.
 
 ## Member controls
-`show_my_data` lists everything held for the member, word for word. `delete_my_data` deletes it. Other requests: logbook@nateholmes.ai. Removing a member deletes their tokens and everything they sent.
+`show_my_data` lists everything held for the member, word for word. `delete_my_data` deletes what they sent, or with `everything` their whole account record too, which ends access. The app's Settings, Delete all my data, wipes the Logbook artifact itself. Other requests: logbook@nateholmes.ai. Removing a member deletes their tokens and everything they sent.

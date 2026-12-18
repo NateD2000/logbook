@@ -52,7 +52,7 @@ export const setup = () => page("Set up", `
 <b>Or add it yourself in Claude Code</b> (any plan, unless your admin has locked this): <code>claude mcp add --transport http logbook ${CONNECTOR}</code>. Your Logbook still lives on claude.ai, so the full experience is there.</div>
 <h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google, Microsoft or Claude where shown, or enter your email and the 6-digit code we email you. No password.</p>
 <h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
-<h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
+<h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete all my Logbook data"</b> to remove it all and end your access. To wipe the Logbook itself, open it, then <b>Settings</b>, <b>Delete all my data</b>.</p>`);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, whether you're approved, and which version of the Terms you agreed to and when</td><td>To let you sign in, and to record your agreement</td><td>Until you or the developer remove your access. Requests not decided within 90 days are deleted</td></tr>
@@ -77,7 +77,7 @@ export const privacy = () => page("Privacy", `
 <h2>Who can see it</h2><p>Only the developer, after signing in with a code sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
 <h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google, Microsoft or Claude, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
 <h2>Security</h2><p>HTTPS only. Codes and tokens are stored only as one-way hashes. Approved emails only, with limits on codes and tries. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
-<h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete my Logbook data" removes it for good. To close your access and delete your email address too, or for any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
+<h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete all my Logbook data" removes all of it for good, including your email address and Terms record, and ends your access. Your Logbook itself lives in your Claude account: its <b>Settings</b>, <b>Delete all my data</b> wipes every entry, setting and shared copy in one step. For any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
 <h2>Children</h2><p>The service is for people 18 and older. We don't knowingly collect data from anyone younger. If you think we have, email us and we'll delete it.</p>
 <h2>Do Not Track and location</h2><p>The service doesn't track you across sites, so browser Do Not Track signals change nothing here. The service is run from the United States and meant for testers there. Cloudflare may process data in other countries.</p>
 <h2>Changes</h2><p>We'll post any change here with a new date, and email approved testers before a change that collects more or uses data in a new way.</p>
@@ -95,7 +95,7 @@ No company data is collected. The server keeps my email address for sign-in, and
 Checks on both ends:
 - On my side, Claude strips names, numbers and anything confidential, and shows me the exact text. Nothing is sent until I've read it and said Send.
 - On the server side, anything outside the fixed categories is refused, as is free text with names, email or web addresses, numbers, money amounts or sensitive words. Refused text is never stored, and stored text is re-checked every night.
-- I can see everything the server holds from me, word for word, and delete it at any time with one request in Claude.
+- I can see everything the server holds about me, word for word, and delete all of it at any time with one request in Claude. The Logbook's own Delete all my data button wipes every entry and setting in one step.
 
 Connector URL: ${CONNECTOR}
 Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google, Microsoft or Claude sign-in or an emailed one-time code.

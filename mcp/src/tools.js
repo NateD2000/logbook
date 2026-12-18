@@ -107,9 +107,9 @@ export const tools = [
       comment: { type: "string", maxLength: 500, description: "Only general words the member typed for this report." },
       confirm: { type: "boolean" } } } },
   { name: "show_my_data",
-    description: "Everything the server holds from this member, word for word: their feedback and reports. Show it to them as is.",
+    description: "Everything the server holds about this member, word for word: their account record (email, tester name, status, Terms agreement) and their feedback and reports. Show it to them as is.",
     inputSchema: noArgs },
   { name: "delete_my_data",
-    description: "Delete the member's feedback and reports from the server, for good. Pass id to delete one item (from show_my_data), or all=true for everything. Ask the member first.",
-    inputSchema: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, all: { type: "boolean" } } } },
+    description: "Delete the member's data from the server, for good. Pass id to delete one item (from show_my_data), all=true for everything they sent, or everything=true to also delete their email, Terms record and sign-ins, which ends their access. For \"delete all my Logbook data\" use everything=true. Ask the member first.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, all: { type: "boolean" }, everything: { type: "boolean" } } } },
 ];

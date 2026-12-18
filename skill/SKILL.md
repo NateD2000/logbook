@@ -257,3 +257,18 @@ artifact; read its `team/config` and `meta/settings` once per chat.
 - **Changes.** If the member supersedes a personal entry that has `teamCopy`, offer
   to supersede the team copy too. Never edit or delete team entries; supersede.
 - **Never copy the other way** (team to personal) unless the member asks.
+
+## 12. Your data: see it, delete it
+
+- **"Show my Logbook data"**: call the connector's `show_my_data` and show the
+  result word for word. It's everything the server holds. The Logbook itself
+  lives in the member's own artifact.
+- **"Delete all my Logbook data"**: confirm once in one line: "This deletes
+  everything the Logbook server holds about you and ends your access. It can't
+  be undone. Go ahead?" On a yes, call `delete_my_data` with `everything: true`
+  and show the result. Then point them to the second half, which only they can
+  run: open the Logbook, **Settings**, **Delete all my data**, type DELETE. That
+  wipes every entry, setting and shared copy. Offer an export first. Never
+  delete entries yourself.
+- **"Delete what I sent"** (feedback or reports only): `delete_my_data` with
+  `all: true`, or `id` for one item.

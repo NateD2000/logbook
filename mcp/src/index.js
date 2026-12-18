@@ -155,12 +155,20 @@ async function mcp(request, env) {
 async function callTool(name, a, env, alias) {
   if (name === "get_logbook_skill") return `${(await env.KV.get("skill")) || "Skill not loaded yet. Tell the developer with send_feedback."}\n\nLogbook template: ${TEMPLATE}`;
   if (name === "show_my_data") {
+    const day = (t) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "never");
+    const acct = await one(env, "SELECT email,alias,status,requested_at,terms,agreed_at FROM accounts WHERE alias=?", alias);
     const rows = await all(env, "SELECT id,kind,text,at FROM reports WHERE alias=? ORDER BY at", alias);
-    return rows.length ? rows.map((r) => `[${r.id}] ${r.kind}, ${new Date(r.at * 1000).toISOString().slice(0, 10)}\n${r.text}`).join("\n\n") : "Nothing is stored for you.";
+    const head = acct ? `Your account: ${acct.email}, tester name ${acct.alias}, ${acct.status}, requested ${day(acct.requested_at)}, agreed to Terms ${acct.terms || "none"} on ${day(acct.agreed_at)}. Sign-in sessions are stored only as one-way hashes.` : "No account is stored for you.";
+    return `${head}\n\n${rows.length ? rows.map((r) => `[${r.id}] ${r.kind}, ${day(r.at)}\n${r.text}`).join("\n\n") : "Nothing you sent is stored."}`;
   }
   if (name === "delete_my_data") {
+    if (a.everything === true) {
+      const acct = await one(env, "SELECT email FROM accounts WHERE alias=?", alias);
+      if (acct) await decide(env, acct.email, "decline");
+      return "Deleted everything the server held about you: your email address, tester name, Terms record, sign-in sessions and everything you sent. Your access has ended. To use the Logbook again, request access at " + ISSUER;
+    }
     if (a.all === true) { await run(env, "DELETE FROM reports WHERE alias=?", alias); return "Deleted everything you sent. Nothing from you is left on the server."; }
-    if (typeof a.id !== "string") throw new Error("pass id or all=true");
+    if (typeof a.id !== "string") throw new Error("pass id, all=true or everything=true");
     const r = await run(env, "DELETE FROM reports WHERE alias=? AND id=?", alias, a.id);
     return r.meta.changes ? "Deleted." : "No item with that id is stored for you.";
   }
@@ -281,6 +289,9 @@ async function decide(env, email, act) {
     if (a) {
       await run(env, "DELETE FROM reports WHERE alias=?", a.alias);
       await run(env, "DELETE FROM tokens WHERE alias=?", a.alias);
+      await run(env, "DELETE FROM grants WHERE alias=?", a.alias);
+      await run(env, "DELETE FROM codes WHERE key IN (?,?)", `signin:${email}`, `admin:${email}`);
+      await run(env, "DELETE FROM sends WHERE email=?", email);
       await run(env, "DELETE FROM accounts WHERE email=?", email);
     }
   }
