@@ -10,7 +10,7 @@ const RESOURCE = ISSUER + "/mcp";
 const RESOURCE_META = `${ORIGIN}/.well-known/oauth-protected-resource${BASE}/mcp`;
 const REDIRECT_HOSTS = ["claude.ai", "claude.com"];
 const CODE_TTL = 900, CODE_TRIES = 5, SENDS_PER_HOUR = 5, AUTH_CODE_TTL = 300;
-const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 30 * 86400, APPROVE_TTL = 3 * 86400, KEEP_DAYS = 365;
+const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 30 * 86400, APPROVE_TTL = 3 * 86400, KEEP_DAYS = 365, PENDING_DAYS = 90;
 
 const now = () => Math.floor(Date.now() / 1000);
 const rand = (n = 32) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -275,7 +275,7 @@ const foreign = (request) => { const o = request.headers.get("Origin"); return !
 async function decide(env, email, act) {
   if (act === "approve") {
     await run(env, "UPDATE accounts SET status='approved', decided_at=? WHERE email=?", now(), email);
-    await mail(env, email, "You're in: Logbook demo", `Your access to the Logbook demo was approved.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy`);
+    await mail(env, email, "You're in: Logbook demo", `Your access to the Logbook demo was approved.\n\nSet it up here: ${ISSUER}/setup\n\nWhat's kept and how it's protected: ${ISSUER}/privacy\nTerms: ${ISSUER}/terms`);
   } else {
     const a = await one(env, "SELECT alias FROM accounts WHERE email=?", email);
     if (a) {
@@ -340,6 +340,7 @@ export async function sweep(env) {
   const rows = await all(env, "SELECT id,free FROM reports WHERE free<>''");
   for (const r of rows) if (privacyIssues(r.free).length) await run(env, "DELETE FROM reports WHERE id=?", r.id);
   await run(env, "DELETE FROM reports WHERE at<?", now() - KEEP_DAYS * 86400);
+  await run(env, "DELETE FROM accounts WHERE status='pending' AND requested_at<?", now() - PENDING_DAYS * 86400);
   await run(env, "DELETE FROM tokens WHERE expires<?", now());
   await run(env, "DELETE FROM grants WHERE expires<?", now());
   await run(env, "DELETE FROM codes WHERE expires<?", now());
