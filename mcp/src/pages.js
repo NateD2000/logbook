@@ -10,21 +10,29 @@ const mailto = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
 
 // Placeholder in the nav; the router swaps in ADMIN_LINK when the admin is signed in.
 export const WHO = "<!--who-->", ADMIN_LINK = `<a class="me" href="/logbook/admin">Admin (signed in)</a>`;
+const NAV = [["Set up", "/logbook/setup"], ["Privacy", "/logbook/privacy"], ["For IT", "/logbook/it"], ["Terms", "/logbook/terms"]];
+const MARK = `<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#14263a"/><path d="M12 46 26 30l8 7 18-19" fill="none" stroke="#d4a84b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const header = (title) => `<header class="bar"><div class="in"><a class="brand" href="/logbook">${MARK}<span>Logbook</span></a><nav aria-label="Site">${NAV.map(([t, h]) =>
+  `<a href="${h}"${t === title ? ' aria-current="page"' : ""}>${t}</a>`).join("")}<a href="${SOURCE}">Source</a>${WHO}</nav></div></header>`;
 export const page = (title, body, css = "") => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Logbook</title><style>
 :root{--bg:#0d1b2a;--card:#14263a;--tx:#e8edf2;--mut:#9fb0c2;--ac:#d4a84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;margin:0 0 6px}h2{font-size:20px;margin:28px 0 8px;color:var(--ac)}
-a{color:var(--ac)}nav{display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:28px;font-size:16px;font-weight:500}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--tx)}nav a.me{margin-left:auto;color:var(--ac)}
+main{max-width:760px;margin:0 auto;padding:36px 20px 64px}h1{font-size:clamp(30px,4.2vw,40px);line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}h2{font-size:22px;margin:32px 0 10px;color:var(--ac)}
+a{color:var(--ac)}.bar{position:sticky;top:0;z-index:5;background:rgba(13,27,42,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid #22384f}
+@media (max-width:640px){.bar{position:static}}.bar .in{max-width:1080px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font-weight:800;font-size:22px;letter-spacing:-.01em}
+.bar nav{display:flex;gap:4px;flex-wrap:wrap}.bar nav a{color:var(--tx);text-decoration:none;font-size:17px;font-weight:600;padding:8px 12px;border-radius:8px;opacity:.82}
+.bar nav a:hover{opacity:1;background:#14263a}.bar nav a[aria-current]{opacity:1;color:var(--ac);background:rgba(212,168,75,.1)}.bar nav a.me{color:var(--ac);opacity:1;border:1px solid rgba(212,168,75,.45)}
 .card{background:var(--card);border-radius:12px;padding:18px 20px;margin:14px 0}.mut{color:var(--mut);font-size:14px}
 input,button,textarea{font:inherit;border-radius:8px;border:1px solid #2c4560;padding:10px 12px}input,textarea{background:#0b1622;color:var(--tx);width:100%}
 button,.btn{background:var(--ac);color:#111;border:0;font-weight:600;cursor:pointer;display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none}
 .sso{display:inline-flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;min-height:40px;padding:8px 12px;border:1px solid;border-radius:8px;font:500 14px/1.4286 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;text-decoration:none;cursor:pointer}.sso svg{flex:none;width:20px;height:20px}.sso-google,.sso-google:visited{background:#fff;color:#1f1f1f;border-color:#747775;border-radius:20px;font-family:Roboto,Arial,sans-serif}.sso-google:hover{background:#f2f2f2}.sso-microsoft,.sso-microsoft:visited{background:#fff;color:#5e5e5e;border-color:#8c8c8c;border-radius:0;font-family:"Segoe UI",Arial,sans-serif;font-weight:600}.sso-microsoft:hover{background:#f3f3f3}.sso-claude,.sso-claude:visited{background:#141413;color:#faf9f5;border-color:#73726c}.sso-claude:hover{background:#262624}.sso:focus-visible{outline:2px solid #d4a84b;outline-offset:2px}
-button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}form.row{display:flex;gap:8px;flex-wrap:wrap}form.row input{flex:1;min-width:200px}
+button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}button.ghost:hover{color:var(--tx)}form.row{display:flex;gap:8px;flex-wrap:wrap}form.row input{flex:1;min-width:200px}
 .err{color:#ff9b8a}code{background:#0b1622;padding:2px 6px;border-radius:6px;word-break:break-all}table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
 :focus-visible{outline:3px solid var(--ac);outline-offset:3px}${css}
-</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="/logbook/terms">Terms</a><a href="${SOURCE}">Source code</a>${WHO}</nav>
+</style></head><body>${header(title)}<main>
 ${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
 
 // "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
@@ -47,15 +55,59 @@ ${ssoButtons(sso, "request")}<form class="row" method="post" action="/logbook"><
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 <p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`}`);
 
+// One-tap links into Claude. claude.ai/new?q= fills the message box; it never sends on its own.
+const ask = (q) => `https://claude.ai/new?q=${encodeURIComponent(q)}`;
+const copy = (v, label = "Copy") => `<span class="copy"><code>${esc(v)}</code><button type="button" class="ghost sm" data-copy="${esc(v)}">${label}</button></span>`;
+const SETUP_CSS = `main{max-width:1080px}.lede{font-size:19px;color:var(--mut);margin:0 0 8px}
+.step{display:flex;align-items:center;gap:14px;margin:40px 0 6px}.step b{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--ac);color:#111;font-size:19px}.step h2{margin:0;color:var(--tx);font-size:26px}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:16px}
+.plan{background:var(--card);border:1px solid #22384f;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px}.plan:target,.plan:focus-within{border-color:rgba(212,168,75,.6)}
+.plan h3{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.01em}.plan .who{margin:0;color:var(--mut);font-size:15px}.plan ol{margin:0;padding-left:20px}.plan li{margin:0 0 10px}
+.btn.big{font-size:17px;padding:13px 20px;text-align:center}.btn.alt{background:transparent;color:var(--tx);border:1px solid #2c4560}
+.copy{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.copy code{display:block;width:100%;user-select:all;font-size:13px;padding:8px 10px}button.sm{padding:6px 12px;font-size:14px}
+details.help{margin-top:auto;border-top:1px solid #22384f;padding-top:12px;font-size:15px}details.help summary{cursor:pointer;color:var(--ac);font-weight:600}details.help p{margin:8px 0 0;color:var(--mut)}
+.go{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.tip{color:var(--mut);font-size:15px}`;
+const WHICH = `<p>Open <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a> and look at the bottom-left corner, under your name. It says <b>Free</b>, <b>Pro</b>, <b>Max</b> or <b>Ultra</b> for a personal plan, or shows your organization's name for <b>Team</b> or <b>Enterprise</b>. Your company pays for it? It's almost always Team or Enterprise.</p>`;
+
 export const setup = () => page("Set up", `
-<h1>Set up your Logbook</h1><p>About five minutes. You need an approved email address.</p>
-<h2>1. Add the connector</h2>
-<div class="card"><b>Claude Pro or Max:</b> open <a href="https://claude.ai/customize/connectors">claude.ai, Connectors</a>, select <b>+ Add</b>, then <b>Add custom connector</b>. Paste <code>${CONNECTOR}</code>, then <b>Continue</b> and <b>Add</b>.<br><br>
-<b>Claude Team or Enterprise:</b> members can't add custom connectors themselves; that's Claude's rule. An Owner adds it once under <a href="https://claude.ai/admin-settings/connectors">Organization settings, Connectors</a>. Then you find it under Connectors, select <b>Connect</b>, and sign in with your own account. Everyone signs in separately; nothing is shared between members. <a href="/logbook/it">Send your admin the IT kit.</a><br><br>
-<b>Or add it yourself in Claude Code</b> (any plan, unless your admin has locked this): <code>claude mcp add --transport http logbook ${CONNECTOR}</code>. Your Logbook still lives on claude.ai, so the full experience is there.</div>
-<h2>2. Sign in</h2><p>Claude opens a sign-in page here. Continue with Google, Microsoft or Claude where shown, or enter your email and the 6-digit code we email you. No password.</p>
-<h2>3. Start</h2><p>In a new chat, say <b>"Set up my Logbook."</b> Claude asks a few questions and makes your Logbook in your account. It gives you one line to paste into your Claude preferences so every chat knows where your Logbook is.</p>
-<h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete all my Logbook data"</b> to remove it all and end your access. To wipe the Logbook itself, open it, then <b>Settings</b>, <b>Delete all my data</b>.</p>`);
+<h1>Set up your Logbook</h1><p class="lede">Three steps, about five minutes. You need an approved email address.</p>
+
+<div class="step"><b>1</b><h2>Add the Logbook to Claude</h2></div><p class="tip">Pick the Claude you use.</p>
+<div class="plans">
+<section class="plan" id="personal"><h3>Claude Pro or Max</h3><p class="who">Also Free and Ultra. A personal plan you pay for yourself.</p>
+<ol><li>Copy the Logbook address.${copy(CONNECTOR)}</li>
+<li>Open your connectors, select <b>Add</b>, then <b>Add custom connector</b>. Paste the address and select <b>Add</b>.</li>
+<li>Select <b>Connect</b> and sign in (step 2).</li></ol>
+<a class="btn big" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Open my Claude connectors</a>
+<details class="help"><summary>Not sure which Claude you have?</summary>${WHICH}</details></section>
+
+<section class="plan" id="work"><h3>Claude Team or Enterprise</h3><p class="who">Your company's Claude. Claude only lets an Owner add a custom connector, once for everyone.</p>
+<ol><li>Send your Claude admin the IT kit. It has the request email ready to go.</li>
+<li>Once it's added, open your connectors, find <b>Logbook</b> and select <b>Connect</b>. Everyone signs in separately; nothing is shared.</li></ol>
+<a class="btn big" href="/logbook/it">Get the IT kit for my admin</a>
+<a class="btn big alt" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">It's added: open my connectors</a>
+<p class="tip">You're the Owner? <a href="https://claude.ai/admin-settings/connectors" target="_blank" rel="noopener">Open Organization connectors</a>, select <b>Add</b>, <b>Custom</b>, <b>Web</b>, and paste the address above.</p>
+<details class="help"><summary>Not sure which Claude you have?</summary>${WHICH}</details></section>
+
+<section class="plan" id="code"><h3>Claude Code</h3><p class="who">You use Claude in a terminal. Works on any plan unless your admin has locked it.</p>
+<ol><li>Copy this and run it in your terminal.${copy(`claude mcp add --transport http logbook ${CONNECTOR}`)}</li>
+<li>Your Logbook itself still lives on claude.ai, so use step 3 there.</li></ol>
+<details class="help"><summary>Not sure which Claude you have?</summary>${WHICH}<p>Claude Code is the command-line tool. If you've never typed <code>claude</code> in a terminal, pick one of the other two.</p></details></section>
+</div>
+
+<div class="step"><b>2</b><h2>Sign in</h2></div>
+<p>Claude opens a Logbook sign-in page. Select <b>Continue with Google</b> or <b>Continue with Claude</b>, or use your email and the 6-digit code we send. No password.</p>
+
+<div class="step"><b>3</b><h2>Start your Logbook</h2></div>
+<p>One tap opens a new Claude chat with the request filled in. Press send. Claude asks a few questions, makes your Logbook in your account, and gives you one line to paste into your Claude preferences.</p>
+<div class="go"><a class="btn big" href="${ask("Set up my Logbook")}" target="_blank" rel="noopener">Start in Claude</a><a class="btn big alt" href="claude://claude.ai/new?q=${encodeURIComponent("Set up my Logbook")}">Open in the Claude app</a></div>
+<p class="tip">Or type <b>"Set up my Logbook"</b> in any new chat.</p>
+
+<h2>Feedback and your data</h2>
+<p>Each button opens Claude with the request filled in. Nothing is sent until you press send, and Claude shows you the exact text first.</p>
+<div class="go"><a class="btn alt" href="${ask("Send Logbook feedback")}" target="_blank" rel="noopener">Send feedback</a><a class="btn alt" href="${ask("Show my Logbook data")}" target="_blank" rel="noopener">Show my data</a><a class="btn alt" href="${ask("Delete all my Logbook data")}" target="_blank" rel="noopener">Delete all my data</a></div>
+<p class="tip">Deleting removes everything the server holds and ends your access. To wipe the Logbook itself, open it, then <b>Settings</b>, <b>Delete all my data</b>.</p>
+<script src="/logbook/copy.js" defer></script>`, SETUP_CSS);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, whether you're approved, and which version of the Terms you agreed to and when</td><td>To let you sign in, and to record your agreement</td><td>Until you or the developer remove your access. Requests not decided within 90 days are deleted</td></tr>
@@ -227,3 +279,6 @@ export function adminPage({ step, email = "", error = "", accounts = [], reports
   <section id="testers"><h2>Testers</h2><p class="sub">Everyone you've approved, with the Terms version they agreed to.</p><div class="box rows">${rows ? `<div class="row head"><div>Tester</div><div>Asked</div><div>Sent</div><div>Terms</div><div></div></div>${rows}` : `<div class="empty">No testers yet.</div>`}</div></section>
   <section id="reports"><h2>Feedback and reports</h2><p class="sub">Newest first. Testers only send these after they review and OK them.</p>${reps || `<div class="box empty">Nothing yet.</div>`}</section>`, ADMIN_CSS);
 }
+
+// Copy buttons on the setup page. Served from /logbook/copy.js; the CSP allows that one script and nothing else.
+export const COPY_JS = `document.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(()=>{const t=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=t,1500)})});`;
