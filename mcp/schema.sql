@@ -1,7 +1,6 @@
 CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY, alias TEXT UNIQUE NOT NULL, status TEXT NOT NULL, requested_at INTEGER NOT NULL, decided_at INTEGER, terms TEXT, agreed_at INTEGER);
 -- Databases made before terms/agreed_at existed: ALTER TABLE accounts ADD COLUMN terms TEXT; ALTER TABLE accounts ADD COLUMN agreed_at INTEGER;
 CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY, uris TEXT NOT NULL, name TEXT);
-CREATE TABLE IF NOT EXISTS codes(key TEXT PRIMARY KEY, hash TEXT NOT NULL, tries INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sends(email TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS grants(hash TEXT PRIMARY KEY, client_id TEXT, redirect_uri TEXT, challenge TEXT, alias TEXT, expires INTEGER);
 CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, kind TEXT NOT NULL, alias TEXT, client_id TEXT, expires INTEGER NOT NULL);
