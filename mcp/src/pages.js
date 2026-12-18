@@ -14,7 +14,7 @@ const NAV = [["Set up", "/logbook/setup"], ["Privacy", "/logbook/privacy"], ["Fo
 const MARK = `<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#14263a"/><path d="M12 46 26 30l8 7 18-19" fill="none" stroke="#d4a84b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const header = (title) => `<header class="bar"><div class="in"><a class="brand" href="/logbook">${MARK}<span>Logbook</span></a><nav aria-label="Site">${NAV.map(([t, h]) =>
   `<a href="${h}"${t === title ? ' aria-current="page"' : ""}>${t}</a>`).join("")}<a href="${SOURCE}">Source</a>${WHO}</nav></div></header>`;
-export const page = (title, body, css = "") => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+export const page = (title, body, css = "", bar = true) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Logbook</title><style>
 :root{--bg:#0d1b2a;--card:#14263a;--tx:#e8edf2;--mut:#9fb0c2;--ac:#d4a84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -32,7 +32,7 @@ button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}bu
 .err{color:#ff9b8a}code{background:#0b1622;padding:2px 6px;border-radius:6px;word-break:break-all}table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
 :focus-visible{outline:3px solid var(--ac);outline-offset:3px}${css}
-</style></head><body>${header(title)}<main>
+</style></head><body>${bar ? header(title) : ""}<main>
 ${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
 
 // "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
@@ -243,6 +243,17 @@ button.bad{background:#ff9b8a;color:#1a0d0a}button.sm{padding:8px 14px;font-size
 .empty{padding:22px 20px;color:var(--mut)}
 @media (max-width:760px){.row.head{display:none}.row{grid-template-columns:1fr 1fr;padding:16px}.row>:first-child,.row>:nth-child(4),.row>:last-child{grid-column:1/-1}}`;
 
+const SHELL_CSS = `main{max-width:none;padding:0}main>p.mut{max-width:1080px;margin:0;padding:40px 32px 40px 280px;border-left:0}html{scroll-padding-top:16px}
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}main{background:linear-gradient(90deg,#0a1623 247px,#22384f 247px 248px,transparent 248px)}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px;background:#0a1623;border-right:1px solid #22384f}
+.side .brand{display:flex;align-items:center;gap:10px;padding:4px 8px;color:var(--tx);text-decoration:none;font-weight:800;font-size:20px}.side .brand small{display:block;font:600 12px/1.2 system-ui,sans-serif;color:var(--mut)}
+.side nav{display:flex;flex-direction:column;gap:2px;flex:1;overflow:auto}.side .grp{font:600 11px/1 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:14px 10px 6px}
+.side nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:8px;color:var(--tx);text-decoration:none;font-size:15px;font-weight:600;opacity:.85}
+.side nav a:hover{opacity:1;background:var(--card)}.side em{font:700 12px/1 system-ui,sans-serif;font-style:normal;padding:4px 8px;border-radius:99px;background:#1b3049;color:var(--mut)}.side a.hot em{background:var(--ac);color:#111}
+.side .foot{white-space:nowrap;border-top:1px solid #22384f;padding:14px 8px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mut);font-size:14px}
+.shell>.body{padding:36px 32px 0;max-width:1080px;width:100%}
+@media (max-width:860px){.shell{display:block}.side{position:static;height:auto;border-right:0;border-bottom:1px solid #22384f;padding:14px}.side nav{flex-direction:row;flex-wrap:wrap}.side .grp{display:none}.side .foot{padding-top:12px}.shell>.body{padding:24px 18px 0}main{background:none}main>p.mut{padding:32px 18px}}`;
+
 const day = (t) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const post = (fields, label, cls = "") => `<form method="post" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("")}<button${cls ? ` class="${cls}"` : ""}>${label}</button></form>`;
 const termsPill = (a) => !a.agreed_at ? `<span class="pill warn">Not agreed</span>`
@@ -265,13 +276,18 @@ export function adminPage({ step, email = "", error = "", accounts = [], reports
   const reps = reports.map((r) => `<article class="box rep"><header><span class="pill${r.kind === "feedback" ? " ok" : ""}">${r.kind === "feedback" ? "Feedback" : "Usage report"}</span><span class="alias">${esc(r.alias)}</span><span class="when">${day(r.at)}</span>
     ${post({ action: "delete_report", id: r.id }, "Delete", "ghost sm")}</header><pre>${esc(r.text)}</pre></article>`).join("");
 
-  return page("Admin", `<div class="top"><div><div class="kick">Logbook · Admin</div><h1>Admin</h1><p>Approve testers, check terms and read what they send.</p></div>
-  <div class="who">Signed in as admin ${post({ action: "signout" }, "Sign out", "ghost")}</div></div>
+  // App-style shell: sidebar menu instead of the site's top bar. No JS, so on phones it becomes a strip above the content.
+  const item = (href, label, n, hot) => `<a href="${href}"${hot ? ' class="hot"' : ""}><span>${label}</span>${n !== undefined ? `<em>${n}</em>` : ""}</a>`;
+  const side = `<aside class="side" aria-label="Admin menu"><a class="brand" href="/logbook">${MARK}<span>Logbook<small>Admin</small></span></a>
+    <nav><p class="grp">Admin</p>${item("#top", "Overview")}${item("#waiting", "Waiting", pending.length, pending.length > 0)}${item("#testers", "Testers", testers.length)}${item("#reports", "Feedback", reports.length)}
+    <p class="grp">Site</p>${NAV.map(([t, h]) => item(h, t)).join("")}${item(SOURCE, "Source")}</nav>
+    <div class="foot"><span>Signed in as admin</span>${post({ action: "signout" }, "Sign out", "ghost sm")}</div></aside>`;
+  return page("Admin", `<div class="shell">${side}<div class="body"><div class="top" id="top"><div><div class="kick">Logbook · Admin</div><h1>Overview</h1><p>Approve testers, check terms and read what they send.</p></div></div>
   <div class="figs">${fig("#waiting", pending.length, pending.length === 1 ? "Request waiting for you" : "Requests waiting for you", pending.length > 0)}${fig("#testers", testers.length, testers.length === 1 ? "Approved tester" : "Approved testers")}
   ${fig("#testers", `${current}<span style="display:inline;font-size:22px;color:var(--mut);margin:0"> / ${testers.length}</span>`, "On the current terms")}${fig("#reports", reports.length, "Feedback and reports")}</div>
   <section id="waiting"><h2>Waiting for your decision</h2><p class="sub">Approving emails them the setup steps. Declining deletes the request.</p>${reqs || `<div class="box empty">Nothing waiting. New requests show up here and in your email.</div>`}</section>
   <section id="testers"><h2>Testers</h2><p class="sub">Everyone you've approved, with the Terms version they agreed to.</p><div class="box rows">${rows ? `<div class="row head"><div>Tester</div><div>Asked</div><div>Sent</div><div>Terms</div><div></div></div>${rows}` : `<div class="empty">No testers yet.</div>`}</div></section>
-  <section id="reports"><h2>Feedback and reports</h2><p class="sub">Newest first. Testers only send these after they review and OK them.</p>${reps || `<div class="box empty">Nothing yet.</div>`}</section>`, ADMIN_CSS);
+  <section id="reports"><h2>Feedback and reports</h2><p class="sub">Newest first. Testers only send these after they review and OK them.</p>${reps || `<div class="box empty">Nothing yet.</div>`}</section></div></div>`, ADMIN_CSS + SHELL_CSS, false);
 }
 
 // Copy buttons on the setup page. Served from /logbook/copy.js; the CSP allows that one script and nothing else.
