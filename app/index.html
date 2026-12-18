@@ -300,6 +300,11 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <div class="row"><button class="btn sm" type="button" data-x="md">Markdown</button><button class="btn sm" type="button" data-x="csv">CSV</button><button class="btn sm" type="button" data-x="json">JSON</button></div>
       <p class="note" style="margin:0">Your Logbook lives in this artifact's database. Only you and anyone you make an Editor can open the full Logbook. Access rules are not encryption: an Editor could change them, so add Editors with care.</p>
     </div>
+    <div class="sgroup" id="sWipeGroup">
+      <h3>Delete all my data</h3>
+      <p class="note" style="margin:0">Deletes every entry, setting, brand and share in this Logbook, and every copy shared with other people. It can't be undone, so export first. To also delete what the Logbook server holds (your sign-in and anything you sent), say "delete all my Logbook data" in Claude.</p>
+      <div class="row"><input id="wipeConfirm" autocomplete="off" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><button class="btn sm" type="button" id="wipeBtn" disabled>Delete everything</button></div>
+    </div>
     <div class="row dfoot" style="justify-content:space-between"><div class="status" id="setStatus"></div><button class="btn pri" type="button" id="setClose">Done</button></div>
   </div>
 </dialog>
@@ -596,6 +601,7 @@ function moveTag(t, toPriv) {
   saveSettings();
 }
 function renderSettings() {
+  $('sWipeGroup').hidden = team || readOnly;
   seg('sScheme', {...SCHEMES, ...Object.fromEntries((settings.customSchemes || []).map(c => ['custom:' + c.id, c.name]))}, 'scheme'); renderCustom(); renderTeamLink(); seg('sMode', MODES, 'mode'); seg('sAsk', ASKS, 'ask');
   $('sCatch').replaceChildren(...Object.entries(TYPES).map(([k, l]) => { const on = settings.catch.includes(k); return el('button', {type:'button', class:'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { settings = {...settings, catch: on ? settings.catch.filter(x => x !== k) : [...settings.catch, k]}; saveSettings(); }}, l); }));
   const extra = settings.catchExtra || [];
@@ -729,6 +735,22 @@ async function findPeople(q) {
   if (seq !== findSeq || !$('shareHits')) return;
   $('shareHits').replaceChildren(...hits.filter(h => okUid(h.id) && !(grants.people || {})[h.id]).slice(0, 6).map(h => el('button', {type:'button', class:'mrow', onclick: () => { names[h.id] = h.name || 'Someone'; saveGrants({people: {...grants.people, [h.id]: {tags: [], open: false, addedAt: new Date().toISOString()}}, revoke: (grants.revoke || []).filter(x => x !== h.id)}); }}, (h.name || 'Someone') + (h.email ? ' · ' + h.email : ''))));
 }
+// One-step wipe of the personal Logbook: entries, meta (settings, brand, grants, counter, outbox, readme), counter and every shared copy.
+$('wipeConfirm').addEventListener('input', ev => { $('wipeBtn').disabled = ev.target.value.trim() !== 'DELETE'; });
+$('wipeBtn').addEventListener('click', async () => {
+  if (team || readOnly || $('wipeConfirm').value.trim() !== 'DELETE') return;
+  clearTimeout(setTimer); clearTimeout(brandTimer); clearTimeout(syncTimer);
+  $('wipeBtn').disabled = true; $('setStatus').textContent = 'Deleting...';
+  try {
+    const people = [...Object.keys(grants.people || {}), ...(grants.revoke || [])].filter(okUid);
+    let n = 0;
+    for (const c of ['entries', 'meta', 'count', ...people.map(u => 'shared/' + u + '/entries')])
+      for (const d of (await db.collection(c).get()).docs) { await db.doc(c + '/' + d.id).delete(); n++; }
+    settings = {...DEFAULTS}; brand = {}; grants = {people: {}, revoke: []}; entries = [];
+    $('wipeConfirm').value = ''; applyTheme(); renderSettings(); renderBrand(); render();
+    $('setStatus').textContent = 'Deleted ' + n + ' items. This Logbook is now empty.';
+  } catch (err) { $('setStatus').textContent = 'Stopped part way: ' + (err.message || err) + '. Try again.'; $('wipeBtn').disabled = false; }
+});
 function queueSync(ms = 1500) { if (readOnly || team || !grantsLoaded) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncShares, ms); }
 let syncing = false, again = false;
 // Owner-side: makes each person's copies match the plan, and deletes copies of removed people.

@@ -157,7 +157,8 @@ assert.match(mine, /Week 2026-W51/);
 
 // delete my data
 await call("delete_my_data", { all: true });
-assert.match((await call("show_my_data", {})).content[0].text, /Nothing is stored/);
+assert.match((await call("show_my_data", {})).content[0].text, /Nothing you sent is stored/);
+assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-\w+, approved.*agreed to Terms 2026-12-17/);
 
 // refresh works once; removing the account cuts access and deletes data
 const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
@@ -288,5 +289,19 @@ assert.equal((await ccb(s)).status, 400, "RS256 refused where ES256 is expected"
 s = await start("claude", "admin"); idt = await ejwt(cl(s, { email: "admin@example.com" }));
 r = await ccb(s);
 assert.equal(r.status, 200, "admin can sign in with Claude");
+
+// delete everything: one call removes the account, its Terms record, sessions, codes and reports, and ends access
+const hex = async (x) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x))).toString("hex");
+db.prepare("INSERT INTO accounts(email,alias,status,requested_at,terms,agreed_at) VALUES('zed@example.com','tester-zed','approved',1,'2026-12-17',1)").run();
+db.prepare("INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,'access','tester-zed','',?)").run(await hex("zedtoken"), nowS + 3600);
+db.prepare("INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,'refresh','tester-zed','',?)").run(await hex("zedrefresh"), nowS + 3600);
+db.prepare("INSERT INTO reports(id,alias,kind,text,at) VALUES('z1','tester-zed','feedback','Nice',1)").run();
+db.prepare("INSERT INTO codes(key,hash,tries,expires) VALUES('signin:zed@example.com','h',0,?)").run(nowS + 600);
+db.prepare("INSERT INTO sends(email,at) VALUES('zed@example.com',?)").run(nowS);
+const zcall = async (name, args) => (await (await req("/logbook/mcp", { method: "POST", headers: { Authorization: "Bearer zedtoken" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })).json()).result;
+assert.match((await zcall("delete_my_data", { everything: true })).content[0].text, /Deleted everything the server held/);
+for (const [tbl, col, v] of [["accounts", "email", "zed@example.com"], ["tokens", "alias", "tester-zed"], ["reports", "alias", "tester-zed"], ["codes", "key", "signin:zed@example.com"], ["sends", "email", "zed@example.com"]])
+  assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${tbl} WHERE ${col}=?`).get(v).n, 0, `${tbl} cleared`);
+assert.equal((await req("/logbook/mcp", { method: "POST", headers: { Authorization: "Bearer zedtoken" }, body: "{}" })).status, 401, "access ends");
 
 console.log("logbook site and connector: all checks pass");
