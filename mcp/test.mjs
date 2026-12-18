@@ -206,7 +206,7 @@ assert.equal(s.loc.searchParams.get("redirect_uri"), "https://nateholmes.ai/logb
 assert.equal((await req("/logbook/sso/start?provider=github&purpose=admin")).status, 400);
 assert.equal((await cb(s, await jwt(g(s)), "lb_sso=other")).status, 400, "other browser refused");
 for (const [label, make] of [["bad signature", (s) => jwt(g(s), bad.privateKey)], ["wrong audience", (s) => jwt(g(s, { aud: "x" }))],
-  ["wrong nonce", (s) => jwt(g(s, { nonce: "x" }))], ["expired", (s) => jwt(g(s, { exp: nowS - 999 }))], ["wrong issuer", (s) => jwt(g(s, { iss: "https://evil.example" }))]]) {
+  ["wrong nonce", (s) => jwt(g(s, { nonce: "x" }))], ["no nonce", (s) => jwt(g(s, { nonce: undefined }))], ["expired", (s) => jwt(g(s, { exp: nowS - 999 }))], ["wrong issuer", (s) => jwt(g(s, { iss: "https://evil.example" }))]]) {
   s = await start("google", "admin");
   assert.equal((await cb(s, await make(s))).status, 400, label);
 }
@@ -295,6 +295,41 @@ assert.equal((await ccb(s)).status, 400, "RS256 refused where ES256 is expected"
 s = await start("claude", "admin"); idt = await ejwt(cl(s, { email: "admin@example.com" }));
 r = await ccb(s);
 assert.equal(r.status, 200, "admin can sign in with Claude");
+
+// connector sign-in with LinkedIn: code flow, no PKCE, form-encoded secret, RS256, nonce may be absent
+env.LINKEDIN_CLIENT_ID = "lid";
+assert.doesNotMatch(await (await req("/logbook")).text(), /Sign in with LinkedIn/, "LinkedIn hidden until its secret is set");
+env.LINKEDIN_CLIENT_SECRET = "lsecret";
+assert.match(await (await req("/logbook")).text(), /sso-linkedin.*Sign in with LinkedIn/s);
+let lsent;
+env.FETCH = async (url, init) => {
+  if (url === "https://www.linkedin.com/oauth/v2/accessToken") { lsent = Object.fromEntries(new URLSearchParams(init.body)); return new Response(JSON.stringify({ id_token: idt, access_token: "a" })); }
+  return new Response(JSON.stringify({ keys: [pub] }));
+};
+const ll = (s, more = {}) => ({ iss: "https://www.linkedin.com/oauth", aud: "lid", sub: "p1", exp: nowS + 600, iat: nowS, email: "uma@example.com", email_verified: true, ...more });
+const lcb = (s) => req("/logbook/sso/callback?" + form({ code: "l1", state: s.state }), { headers: { Cookie: s.cookie } });
+s = await start("linkedin", "signin", { q });
+assert.equal(s.loc.origin + s.loc.pathname, "https://www.linkedin.com/oauth/v2/authorization");
+assert.equal(s.loc.searchParams.get("response_type"), "code");
+assert.equal(s.loc.searchParams.get("code_challenge"), null);
+assert.equal(s.loc.searchParams.get("scope"), "openid email");
+idt = await jwt(ll(s));
+r = await lcb(s);
+assert.equal(r.status, 302, "no nonce in the token is accepted");
+assert.match(r.headers.get("Location"), /^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?code=/);
+assert.deepEqual([lsent.client_secret, lsent.client_id, lsent.code, lsent.code_verifier, lsent.grant_type], ["lsecret", "lid", "l1", undefined, "authorization_code"]);
+s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s, { nonce: "wrong" }));
+assert.equal((await lcb(s)).status, 400, "a nonce that is present must match");
+s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s, { nonce: s.nonce }));
+assert.equal((await lcb(s)).status, 302, "a matching nonce is accepted");
+s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s, { email_verified: undefined }));
+assert.equal((await lcb(s)).status, 400, "unverified LinkedIn email refused");
+s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s, { iss: "https://www.linkedin.com" }));
+assert.equal((await lcb(s)).status, 400, "wrong issuer refused");
+s = await start("linkedin", "signin", { q }); idt = await ejwt(ll(s));
+assert.equal((await lcb(s)).status, 400, "ES256 refused where RS256 is expected");
+s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s));
+assert.equal((await req("/logbook/sso/callback", { method: "POST", headers: { Cookie: s.cookie }, body: form({ code: "l1", state: s.state }) })).status, 400, "LinkedIn code arrives by GET only");
 
 // delete everything: one call removes the account, its Terms record, sessions, codes and reports, and ends access
 const hex = async (x) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x))).toString("hex");

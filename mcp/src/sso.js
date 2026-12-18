@@ -1,6 +1,6 @@
-// "Continue with Google / Microsoft / Claude" for the Logbook site. GPL-3.0-or-later.
+// "Continue with Google / Microsoft / Claude / LinkedIn" for the Logbook site. GPL-3.0-or-later.
 // Google and Microsoft: OpenID Connect, id_token returned by form_post, no client secret.
-// Claude: code flow with PKCE (the only flow it offers); its client secret is a Worker secret.
+// Claude and LinkedIn: code flow (the only flow they offer); each client secret is a Worker secret.
 // Each sign-in is bound to the browser that started it (cookie) and to a one-use nonce stored in D1.
 
 const CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad"; // Microsoft personal accounts
@@ -22,13 +22,24 @@ export const PROVIDERS = {
     email: (c) => (c.email && (c.tid === CONSUMER_TENANT || c.xms_edov === true || c.xms_edov === "1" || c.xms_edov === 1) ? c.email : ""),
   },
   claude: {
-    name: "Claude", env: "CLAUDE_CLIENT_ID", secret: "CLAUDE_CLIENT_SECRET", alg: "ES256",
+    name: "Claude", env: "CLAUDE_CLIENT_ID", secret: "CLAUDE_CLIENT_SECRET", alg: "ES256", pkce: true,
     auth: "https://auth.claude.com/oauth/authorize",
     token: "https://auth.claude.com/v1/oauth/token",
     jwks: "https://identity.anthropic.com/users/jwks.json",
     issuer: "https://identity.anthropic.com/users",
     issuerOk: (iss) => iss === "https://identity.anthropic.com/users",
     email: (c) => (c.email_verified === true ? c.email : ""), // absent means unverified
+  },
+  linkedin: {
+    name: "LinkedIn", env: "LINKEDIN_CLIENT_ID", secret: "LINKEDIN_CLIENT_SECRET", form: true,
+    // LinkedIn doesn't list nonce as a claim. The code is still bound to state and this browser, and
+    // the id_token comes straight from LinkedIn over TLS for our secret, so a missing nonce is accepted.
+    nonceOptional: true,
+    auth: "https://www.linkedin.com/oauth/v2/authorization",
+    token: "https://www.linkedin.com/oauth/v2/accessToken",
+    jwks: "https://www.linkedin.com/oauth/openid/jwks",
+    issuerOk: (iss) => iss === "https://www.linkedin.com/oauth",
+    email: (c) => (c.email_verified === true ? c.email : ""),
   },
 };
 
