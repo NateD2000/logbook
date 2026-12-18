@@ -37,6 +37,8 @@ for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/ter
 // request access: the developer is told, the same answer for repeats
 let r = await req("/logbook", { method: "POST", body: form({ email: "Tess@Example.com", agree: "yes" }) });
 assert.match(await r.text(), /If your address is approved/);
+assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='tess@example.com'").get().terms, "2026-12-17", "agreement recorded");
+assert.ok(db.prepare("SELECT agreed_at FROM accounts WHERE email='tess@example.com'").get().agreed_at > 0);
 assert.equal(mails.at(-1).to, "admin@example.com");
 const n = mails.length;
 await req("/logbook", { method: "POST", body: form({ email: "tess@example.com", agree: "yes" }) });
@@ -211,6 +213,7 @@ s = await start("google", "request");
 before = mails.length;
 await cb(s, await jwt(g(s, { email: "Vic@Example.com" })));
 assert.equal(db.prepare("SELECT status FROM accounts WHERE email='vic@example.com'").get().status, "pending");
+assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='vic@example.com'").get().terms, "2026-12-17", "Continue-with request records agreement");
 assert.equal(mails.length, before + 1);
 
 // connector sign-in with Microsoft: approved address gets a code for Claude, unapproved is refused
