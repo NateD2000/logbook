@@ -87,13 +87,23 @@ export const privacy = () => page("Privacy", `
 <h2>Contact</h2><p>${mailto}</p>
 <h2>Check it yourself</h2><p>All the code is open source under GPL-3.0: <a href="${SOURCE}">${SOURCE}</a>. The server code is in <code>mcp/src</code>. The checks are in <code>tools.js</code>.</p>`);
 
+// The complete list of what the server holds. Keep it in step with schema.sql and tools.js (reportText, feedbackText).
+export const SERVER_HOLDS = [
+  "Access record: email address, a random tester name, approval status, request and approval dates, and the Terms version agreed to and when.",
+  "Sign-in security: one-time codes and session tokens, stored only as one-way hashes and expiring within 15 minutes to 30 days, plus the times codes were sent (kept 24 hours, for rate limits).",
+  "Weekly usage report, only if the user chooses to send one: the week; how many entries were saved of each kind (commitment, decision, deadline and so on); counts by generic topic from a fixed list of 9 (Hiring, Budget, Operations, Strategy, Board, Customers, Projects, Communications, Other); which app features were used, worked or had trouble, from a fixed list; an error count; and an optional short comment. Counts of 1 or 2 show as \"under 3\". Kept at most 365 days.",
+  "Feedback, only if the user chooses to send it: the words they typed, after Claude and the server have checked them. Kept at most 365 days.",
+];
+
 const IT_EMAIL = `Hi,
 
 I'd like to try Logbook, a free open-source tool that helps Claude keep track of my commitments, decisions and deadlines. Could you review it and, if it's OK, add its connector for me? Everything you need to review it is here: https://nateholmes.ai/logbook/it
 
 What it is: a Claude artifact that lives in my own Claude account, plus a remote MCP connector that gives Claude the setup instructions and a blank template. The connector cannot read my Logbook or my chats.
 
-No company data is collected. The server keeps my email address for sign-in, and only the feedback or usage summaries I choose to send. Usage summaries are counts from fixed categories (entry kinds, features used, generic topics such as Hiring or Budget), used only to improve the tool. It's private by design: no entries, names or company details are ever included.
+All Logbook data stays in my own Claude account: every entry, tag, setting and chat. The only things the Logbook server holds are:
+${SERVER_HOLDS.map((x, i) => `${i + 1}. ${x}`).join("\n")}
+No entries, names, company details or confidential matters are ever included. It's private by design.
 
 Checks on both ends:
 - On my side, Claude strips names, numbers and anything confidential, and shows me the exact text. Nothing is sent until I've read it and said Send.
@@ -120,7 +130,7 @@ export const itkit = () => page("For IT", `
 <tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google, Microsoft or Claude (OpenID Connect, signed ID token checked on the server, verified email only; Claude uses the code flow with PKCE and a client secret kept as a Worker secret), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
 <tr><td>Access</td><td>Only addresses the developer approves. Removing a user deletes their tokens and everything they sent</td></tr>
 <tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
-<tr><td>Data kept</td><td>See the table below</td></tr>
+<tr><td>Data kept</td><td>All Logbook data stays in the user's own Claude account. The server holds only:<ol>${SERVER_HOLDS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>Cloudflare, the host, also handles standard request data such as IP addresses to serve and protect the site.</td></tr>
 <tr><td>Outbound data</td><td>Only feedback and usage counts the user reviewed and approved, checked by the server for names, numbers, money, addresses and sensitive words</td></tr>
 <tr><td>Source</td><td><a href="${SOURCE}">${SOURCE}</a>, GPL-3.0</td></tr></table>
 <h2>Data kept</h2>${KEPT}

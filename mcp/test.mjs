@@ -27,6 +27,7 @@ for (const bad of ["Email me at a@b.co", "See acme.com", "Call 303 555 1234", "I
 for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/terms", "/logbook/it"]) assert.equal((await req(p)).status, 200, p);
 assert.equal((await req("/logbook/nope")).status, 404);
 assert.match(await (await req("/logbook/it")).text(), /mailto:\?subject=/);
+assert.match(await (await req("/logbook/it")).text(), /stays in the user&#39;s own Claude account|stays in the user's own Claude account/);
 
 // terms: no request without agreeing; no page names the developer
 const nm = mails.length;
