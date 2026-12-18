@@ -18,6 +18,7 @@ const req = (path, init = {}) => route(new Request(O + path, init), env);
 const form = (o) => new URLSearchParams(o);
 const lastCode = () => /(\d{6})/.exec(mails.at(-1).subject)[1];
 
+let r0;
 // privacy checks
 assert.deepEqual(privacyIssues("The weekly review was clear and quick."), []);
 for (const bad of ["Email me at a@b.co", "See acme.com", "Call 303 555 1234", "It saved $40k", "The merger notes", "Dana liked it", "Ticket 48213"])
@@ -27,6 +28,10 @@ for (const bad of ["Email me at a@b.co", "See acme.com", "Call 303 555 1234", "I
 for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/terms", "/logbook/it"]) assert.equal((await req(p)).status, 200, p);
 assert.equal((await req("/logbook/nope")).status, 404);
 assert.match(await (await req("/logbook/it")).text(), /mailto:\?subject=/);
+const sp = await (await req("/logbook/setup")).text();
+assert.match(sp, /href="https:\/\/claude\.ai\/new\?q=Set%20up%20my%20Logbook"/); assert.match(sp, /aria-current="page">Set up</);
+assert.match(sp, /Not sure which Claude you have\?/); assert.match(sp, /<script src="\/logbook\/copy\.js"/);
+r0 = await req("/logbook/copy.js"); assert.match(r0.headers.get("Content-Type"), /javascript/); assert.match(await r0.text(), /clipboard/);
 assert.match(await (await req("/logbook/it")).text(), /stays in the user&#39;s own Claude account|stays in the user's own Claude account/);
 
 // terms: no request without agreeing; no page names the developer

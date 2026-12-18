@@ -1,6 +1,6 @@
 // Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
 import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
-import { TERMS_VERSION, WHO, ADMIN_LINK, page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
+import { TERMS_VERSION, WHO, ADMIN_LINK, COPY_JS, page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
 import { PROVIDERS, enabled, verifyIdToken } from "./sso.js";
 
 const BASE = "/logbook";
@@ -18,7 +18,7 @@ const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256"
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'", "Referrer-Policy": "same-origin", ...headers } });
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src https://nateholmes.ai/logbook/copy.js; form-action 'self' https://claude.ai https://claude.com; frame-ancestors 'none'", "Referrer-Policy": "same-origin", ...headers } });
 const cleanEmail = (e) => { const v = String(e || "").trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(v) ? v : ""; };
 const one = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first();
 const all = async (env, sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
@@ -380,6 +380,7 @@ export async function route(request, env) {
   const pub = (body, status) => html(me ? body.replace(WHO, ADMIN_LINK) : body, status);
   if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : pub(home({ sso: enabled(env), admin: me }));
   if (p === `${BASE}/setup`) return pub(setup());
+  if (p === `${BASE}/copy.js`) return new Response(COPY_JS, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" } });
   if (p === `${BASE}/privacy`) return pub(privacy());
   if (p === `${BASE}/terms`) return pub(terms());
   if (p === `${BASE}/it`) return pub(itkit());
