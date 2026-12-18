@@ -139,7 +139,9 @@ assert.match(mine, /Week 2026-W51/);
 
 // nightly sweep deletes stored text a rule now catches
 db.prepare("UPDATE reports SET free='Dana liked it', text='Dana liked it' WHERE kind='feedback'").run();
+db.prepare("INSERT INTO accounts(email,alias,status,requested_at) VALUES('old@example.com','tester-old','pending',?)").run(Math.floor(Date.now() / 1000) - 91 * 86400);
 await sweep(env);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM accounts WHERE email='old@example.com'").get().n, 0, "undecided requests expire");
 mine = (await call("show_my_data", {})).content[0].text;
 assert.doesNotMatch(mine, /Dana/);
 assert.match(mine, /Week 2026-W51/);

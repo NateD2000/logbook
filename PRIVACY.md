@@ -8,7 +8,7 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 ## Kept on the server (Cloudflare D1, the developer's Cloudflare account)
 | What | Why | How long |
 |---|---|---|
-| Email address, a random tester name, approval status | Sign-in | Until the member or the developer removes access |
+| Email address, a random tester name, approval status, Terms version agreed and when | Sign-in; proof of agreement | Until the member or the developer removes access; undecided requests 90 days |
 | Sign-in codes and tokens, as SHA-256 hashes only | Keep the member signed in | Codes 15 min; access 1 hour; refresh 30 days, one use each |
 | With Google, Microsoft or Claude sign-in: only the verified email they return (scope `openid email`) | Match the member to their approved address | Not kept beyond the email above |
 | Times codes were sent | Limit to 5 codes an hour | 24 hours |

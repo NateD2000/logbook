@@ -55,7 +55,7 @@ export const setup = () => page("Set up", `
 <h2>Feedback and your data</h2><p>Say <b>"send Logbook feedback"</b> any time. Claude shows you the exact text first and sends only when you say Send. Say <b>"show my Logbook data"</b> to see everything the server holds from you, and <b>"delete my Logbook data"</b> to remove it.</p>`);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
-<tr><td>Your email address, a random tester name, and whether you're approved</td><td>To let you sign in</td><td>Until you or the developer remove your access</td></tr>
+<tr><td>Your email address, a random tester name, whether you're approved, and which version of the Terms you agreed to and when</td><td>To let you sign in, and to record your agreement</td><td>Until you or the developer remove your access. Requests not decided within 90 days are deleted</td></tr>
 <tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
 <tr><td>If you sign in with Google, Microsoft or Claude: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
 <tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
@@ -67,7 +67,7 @@ export const privacy = () => page("Privacy", `
 <p>This policy covers the Logbook site and connector at nateholmes.ai/logbook (the "service"), run by an independent developer (the "developer", "we"). Private by design, not anonymous: the developer approves every tester, so knows who they are.</p>
 <h2>Never collected</h2><div class="card">Your Logbook entries, your chats, names of people, companies or projects, tags, files, anything marked Private. Your Logbook is a Claude artifact in your own account. This connector has no way to read it, and no tool that asks for it.</div>
 <h2>Kept on this server</h2>${KEPT}
-<p class="mut">Stored in a Cloudflare D1 database on the developer's Cloudflare account. Served over HTTPS only. No ads, no analytics, no tracking cookies. The only cookie is the developer's own admin sign-in.</p>
+<p class="mut">Stored in a Cloudflare D1 database on the developer's Cloudflare account. Served over HTTPS only. No ads, no analytics, no tracking cookies. Only two cookies are used: one that lasts 10 minutes while you Continue with Google, Microsoft or Claude, to check the sign-in finishes in the same browser, and the developer's own admin sign-in.</p>
 <h2>Checks on everything you send</h2><ol>
 <li><b>Fixed lists.</b> Usage reports are counts from fixed lists: entry kinds, features used, and generic topics (Hiring, Budget, Operations and so on). The server refuses any other field or value. Counts of 1 or 2 show as "under 3".</li>
 <li><b>Free text is checked twice.</b> Claude removes names, numbers and confidential matters before showing you the text. Then the server refuses text with an email address, web address, phone or long number, money amount, a sensitive word (such as merger, salary or lawsuit) or a capitalized name. Refused text is never stored.</li>
