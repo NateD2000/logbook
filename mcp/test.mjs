@@ -16,7 +16,10 @@ const env = { DB: D1, NOTIFY_TO: "admin@example.com", KV: { get: async () => "SK
 const O = "https://nateholmes.ai";
 const req = (path, init = {}) => route(new Request(O + path, init), env);
 const form = (o) => new URLSearchParams(o);
-const lastCode = () => /(\d{6})/.exec(mails.at(-1).subject)[1];
+const lastLink = () => /\/logbook\/magic\?t=([\w-]+)/.exec(mails.at(-1).text)[1];
+const mlOf = (r) => /lb_ml=[^;]+/.exec(r.headers.get("Set-Cookie"))[0];
+const confirmLink = (t, cookie = "", n = "") => req("/logbook/magic", { method: "POST", headers: { Origin: O, ...(cookie ? { Cookie: cookie } : {}) }, body: form({ t, n }) });
+const shownNumber = async (r) => /asked for this number: <b[^>]*>(\d+)</.exec(await r.text())[1];
 
 let r0;
 // privacy checks
@@ -80,17 +83,30 @@ const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEnco
 const authq = "/logbook/authorize?" + form({ client_id: client.client_id, redirect_uri: "https://claude.ai/api/mcp/auth_callback", response_type: "code", code_challenge: challenge, code_challenge_method: "S256", state: "s1" });
 assert.equal((await req("/logbook/authorize?client_id=x")).status, 400);
 
-// not approved yet: same page, no code sent
+// not approved yet: same page, no link sent
 let before = mails.length;
 r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
 assert.match(await r.text(), /If <b>tess@example.com<\/b> is approved/);
 assert.equal(mails.length, before);
 
-// the developer signs in to admin with a code and approves
+// the developer signs in to admin with an emailed link and approves
 assert.equal((await req("/logbook/admin")).status, 200);
-await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "admin@example.com" }) });
-r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "code", email: "admin@example.com", code: lastCode() }) });
-const cookie = r.headers.get("Set-Cookie").split(";")[0];
+r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "admin@example.com" }) });
+let ml = mlOf(r);
+assert.match(r.headers.get("Set-Cookie"), /lb_ml=[^;]+; Path=\/logbook\/magic; HttpOnly; Secure; SameSite=Lax/);
+assert.match(await r.text(), /http-equiv="refresh" content="3;url=\/logbook\/magic\/wait"/);
+let lt = lastLink();
+assert.match(mails.at(-1).subject, /sign-in link/);
+// a mail scanner fetching the link (GET) signs no one in and doesn't use it up
+r = await req("/logbook/magic?t=" + lt, { headers: { Cookie: ml } });
+assert.match(await r.text(), /Sign in as <b>admin@example\.com<\/b> to Admin\?<\/p><form/, "same browser: one plain button");
+assert.equal(r.headers.get("Set-Cookie"), null);
+assert.equal((await req("/logbook/magic?t=nope")).status, 400);
+assert.equal((await confirmLink(lt.slice(1))).status, 400, "wrong token refused");
+r = await confirmLink(lt, ml); // same browser: signed in right away
+const cookie = /lb_admin=[^;]+/.exec(r.headers.get("Set-Cookie"))[0];
+assert.match(r.headers.get("Set-Cookie"), /lb_ml=; Path=\/logbook\/magic;.*Max-Age=0/);
+assert.equal((await confirmLink(lt, ml)).status, 400, "link works once");
 assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);
 assert.equal((await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example" }, body: form({ email: "tess@example.com", action: "approve" }) })).status, 403);
 await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: O }, body: form({ email: "tess@example.com", action: "approve" }) });
@@ -104,27 +120,46 @@ hp = await (await req("/logbook", { headers: { Cookie: "lb_admin=forged" } })).t
 assert.match(hp, /Request access/); assert.doesNotMatch(hp, /signed in/);
 let ap = await (await req("/logbook/admin", { headers: { Cookie: cookie } })).text();
 assert.match(ap, /Waiting for your decision/); assert.match(ap, /tess@example\.com/);
-// someone else can't get an admin code
+// someone else can't get an admin link, but sees the same page
+r = await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "tess@example.com" }) });
+assert.match(await r.text(), /Check your email/);
 before = mails.length;
 await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "tess@example.com" }) });
 assert.equal(mails.length, before);
 
-// tester signs in: wrong code refused, right code redirects with code and state
-await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
-const code = lastCode();
-r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code: "000000" === code ? "111111" : "000000" }) });
-assert.match(await r.text(), /didn&#39;t work/);
-r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code }) });
+// tester signs in with the link opened on another device: the first tab waits, then finishes on its own
+r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
+ml = mlOf(r); lt = lastLink();
+const num = await shownNumber(r);
+r = await req("/logbook/magic/wait", { headers: { Cookie: ml } });
+assert.equal(await shownNumber(r), num, "waiting tab keeps showing the same number");
+let pg = await (await req("/logbook/magic?t=" + lt)).text(); // the phone: no lb_ml cookie
+assert.equal([...pg.matchAll(/name="n" value="(\d+)"/g)].length, 3);
+assert.match(pg, new RegExp(`name="n" value="${num}"`));
+r = await confirmLink(lt, "", num);
+assert.match(await r.text(), /Go back to the window where you started/);
+assert.equal(r.headers.get("Location"), null, "the other device gets no grant");
+assert.equal((await req("/logbook/magic/wait", { headers: { Cookie: "lb_ml=forged" } })).status, 200, "a forged waiter just keeps waiting");
+r = await req("/logbook/magic/wait", { headers: { Cookie: ml } });
 assert.equal(r.status, 302);
+assert.equal((await req("/logbook/magic/wait", { headers: { Cookie: ml } })).status, 200, "finishes once; then back to waiting");
+assert.equal((await req("/logbook/magic/wait")).status, 400, "no cookie: start again");
 const back = new URL(r.headers.get("Location"));
 assert.equal(back.searchParams.get("state"), "s1");
+// someone who didn't ask can't be tricked into signing in another person's tab with a wrong pick
+r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
+ml = mlOf(r); lt = lastLink();
+const wrong = String(((+(await shownNumber(r)) - 10 + 1) % 90) + 10);
+assert.match(await (await confirmLink(lt, "", wrong)).text(), /didn&#39;t match|didn't match/);
+assert.equal((await confirmLink(lt, "", wrong)).status, 400, "cancelled after one wrong pick");
+assert.match(await (await req("/logbook/magic/wait", { headers: { Cookie: ml } })).text(), /Check your email/, "the waiting tab never signs in");
 
 // token: bad verifier fails, and the code then can't be reused
 const tok = (o) => req("/logbook/token", { method: "POST", body: form(o) });
 const grant = { grant_type: "authorization_code", code: back.searchParams.get("code"), client_id: client.client_id, redirect_uri: "https://claude.ai/api/mcp/auth_callback" };
 assert.equal((await tok({ ...grant, code_verifier: "wrong" })).status, 400);
 r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
-r = await req(authq, { method: "POST", body: form({ step: "code", email: "tess@example.com", code: lastCode() }) });
+r = await confirmLink(lastLink(), mlOf(r));
 grant.code = new URL(r.headers.get("Location")).searchParams.get("code");
 const t = await (await tok({ ...grant, code_verifier: verifier })).json();
 assert.ok(t.access_token && t.refresh_token);
@@ -164,7 +199,7 @@ assert.match(mine, /Week 2026-W51/);
 // delete my data
 await call("delete_my_data", { all: true });
 assert.match((await call("show_my_data", {})).content[0].text, /Nothing you sent is stored/);
-assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-\w+, approved.*agreed to Terms 2026-12-17/);
+assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-[\w-]+, approved.*agreed to Terms 2026-12-17/);
 
 // refresh works once; removing the account cuts access and deletes data
 const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
@@ -331,17 +366,17 @@ assert.equal((await lcb(s)).status, 400, "ES256 refused where RS256 is expected"
 s = await start("linkedin", "signin", { q }); idt = await jwt(ll(s));
 assert.equal((await req("/logbook/sso/callback", { method: "POST", headers: { Cookie: s.cookie }, body: form({ code: "l1", state: s.state }) })).status, 400, "LinkedIn code arrives by GET only");
 
-// delete everything: one call removes the account, its Terms record, sessions, codes and reports, and ends access
+// delete everything: one call removes the account, its Terms record, sessions, sign-in links and reports, and ends access
 const hex = async (x) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x))).toString("hex");
 db.prepare("INSERT INTO accounts(email,alias,status,requested_at,terms,agreed_at) VALUES('zed@example.com','tester-zed','approved',1,'2026-12-17',1)").run();
 db.prepare("INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,'access','tester-zed','',?)").run(await hex("zedtoken"), nowS + 3600);
 db.prepare("INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,'refresh','tester-zed','',?)").run(await hex("zedrefresh"), nowS + 3600);
 db.prepare("INSERT INTO reports(id,alias,kind,text,at) VALUES('z1','tester-zed','feedback','Nice',1)").run();
-db.prepare("INSERT INTO codes(key,hash,tries,expires) VALUES('signin:zed@example.com','h',0,?)").run(nowS + 600);
+db.prepare("INSERT INTO sso(state,nonce,browser,provider,purpose,ctx,expires) VALUES('zh','zed@example.com','b','email','signin','',?)").run(nowS + 600);
 db.prepare("INSERT INTO sends(email,at) VALUES('zed@example.com',?)").run(nowS);
 const zcall = async (name, args) => (await (await req("/logbook/mcp", { method: "POST", headers: { Authorization: "Bearer zedtoken" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })).json()).result;
 assert.match((await zcall("delete_my_data", { everything: true })).content[0].text, /Deleted everything the server held/);
-for (const [tbl, col, v] of [["accounts", "email", "zed@example.com"], ["tokens", "alias", "tester-zed"], ["reports", "alias", "tester-zed"], ["codes", "key", "signin:zed@example.com"], ["sends", "email", "zed@example.com"]])
+for (const [tbl, col, v] of [["accounts", "email", "zed@example.com"], ["tokens", "alias", "tester-zed"], ["reports", "alias", "tester-zed"], ["sso", "nonce", "zed@example.com"], ["sends", "email", "zed@example.com"]])
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${tbl} WHERE ${col}=?`).get(v).n, 0, `${tbl} cleared`);
 assert.equal((await req("/logbook/mcp", { method: "POST", headers: { Authorization: "Bearer zedtoken" }, body: "{}" })).status, 401, "access ends");
 

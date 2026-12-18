@@ -17,6 +17,6 @@ Code: `src/index.js` (routes, sign-in, storage), `src/tools.js` (fixed lists, pr
 Data: Cloudflare D1 database `logbook` (`schema.sql`). The skill text is in KV key `skill`. What's kept is listed in [PRIVACY.md](../PRIVACY.md).
 Config: `wrangler.jsonc`. Secret `NOTIFY_TO` (the developer's address for notices and admin sign-in).
 
-Test: `node mcp/test.mjs` (in-memory database; covers sign-in, PKCE, one-use codes and tokens, admin, every tool, refusals, the nightly sweep and escaping).
+Test: `node mcp/test.mjs` (in-memory database; covers sign-in, PKCE, one-use sign-in links and tokens, admin, every tool, refusals, the nightly sweep and escaping).
 
 Deploy: `npx wrangler deploy` from `mcp/`, then apply `schema.sql` to a new database. Update the skill by writing `skill/SKILL.md` to KV key `skill`.

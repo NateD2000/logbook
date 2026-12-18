@@ -9,7 +9,7 @@ const ISSUER = ORIGIN + BASE;
 const RESOURCE = ISSUER + "/mcp";
 const RESOURCE_META = `${ORIGIN}/.well-known/oauth-protected-resource${BASE}/mcp`;
 const REDIRECT_HOSTS = ["claude.ai", "claude.com"];
-const CODE_TTL = 900, CODE_TRIES = 5, SENDS_PER_HOUR = 5, AUTH_CODE_TTL = 300;
+const LINK_TTL = 900, SENDS_PER_HOUR = 5, AUTH_CODE_TTL = 300;
 const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, ADMIN_TTL = 30 * 86400, APPROVE_TTL = 3 * 86400, KEEP_DAYS = 365, PENDING_DAYS = 90;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -28,23 +28,90 @@ async function mail(env, to, subject, text) {
   await env.EMAIL.send({ to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook" }, subject, text });
 }
 
-// ---- emailed 6-digit codes (testers and admin) -------------------------------
-async function sendCode(env, email, purpose) {
-  const recent = await one(env, "SELECT COUNT(*) n FROM sends WHERE email=? AND at>?", email, now() - 3600);
-  if (recent.n >= SENDS_PER_HOUR) return false;
-  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
-  await run(env, "INSERT OR REPLACE INTO codes(key,hash,tries,expires) VALUES(?,?,0,?)", `${purpose}:${email}`, await sha(code), now() + CODE_TTL);
-  await run(env, "INSERT INTO sends(email,at) VALUES(?,?)", email, now());
-  await mail(env, email, `Your Logbook sign-in code: ${code}`, `Your code is ${code}. It works once, for 15 minutes.\n\nIf you didn't ask for it, ignore this email.`);
-  return true;
+// ---- emailed magic links (testers and admin) -------------------------------------
+// The link opens a confirm page and only its POST signs in, so mail scanners that fetch links can't use it.
+// It can be opened on any device: the tab that asked for it (cookie lb_ml) polls and finishes the sign-in.
+// sso table rows: state = hash of the link token, nonce = email, provider = 'email' (waiting) or 'email-ok' (confirmed).
+const mlCookie = (v, age) => `lb_ml=${v}; Path=${BASE}/magic; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
+// Opened on another device, the link asks for the number the waiting tab shows, so a link that someone
+// else asked for can't sign them in with one stray tap. The number comes from the waiting tab's secret.
+const mlNumber = (browserHash) => 10 + (parseInt(browserHash.slice(0, 6), 16) % 90);
+const mlBrowser = (request) => (/(?:^|;\s*)lb_ml=([^;]+)/.exec(request.headers.get("Cookie") || "") || [])[1] || "";
+
+// Sends the link when send is true; answers the same "check your email" page either way.
+async function sendLink(env, email, purpose, ctx, send) {
+  const browser = rand();
+  if (send) {
+    const recent = await one(env, "SELECT COUNT(*) n FROM sends WHERE email=? AND at>?", email, now() - 3600);
+    if (recent.n >= SENDS_PER_HOUR) return null;
+    const t = rand();
+    await run(env, "INSERT INTO sso(state,nonce,browser,provider,purpose,ctx,expires) VALUES(?,?,?,?,?,?,?)", await sha(t), email, await sha(browser), "email", purpose, ctx, now() + LINK_TTL);
+    await run(env, "INSERT INTO sends(email,at) VALUES(?,?)", email, now());
+    await mail(env, email, "Your Logbook sign-in link", `Sign in to Logbook: ${ISSUER}/magic?t=${t}\n\nIt works once, for 15 minutes. You can open it on any device. On another device it asks for the number shown in the window where you started, which then continues on its own.\n\nIf you didn't ask for it, ignore this email.`);
+  }
+  return html(waitPage(email, mlNumber(await sha(browser))), 200, { "Set-Cookie": mlCookie(browser, LINK_TTL) });
 }
-async function useCode(env, email, purpose, code) {
-  const key = `${purpose}:${email}`;
-  const row = await one(env, "SELECT * FROM codes WHERE key=?", key);
-  if (!row || row.expires < now() || row.tries >= CODE_TRIES) return false;
-  if (row.hash !== (await sha(String(code || "").trim()))) { await run(env, "UPDATE codes SET tries=tries+1 WHERE key=?", key); return false; }
-  await run(env, "DELETE FROM codes WHERE key=?", key);
-  return true;
+const waitPage = (email, n) => page("Check your email", `<meta http-equiv="refresh" content="3;url=${BASE}/magic/wait"><h1>Check your email</h1>
+<p>If <b>${esc(email)}</b> is approved, a sign-in link is on its way. It works once, for 15 minutes.</p>
+<p>Open it on this device or your phone. Keep this window open: it continues on its own once you select <b>Sign in</b>.</p>
+<p>On another device, you'll be asked for this number: <b style="font-size:32px;letter-spacing:.1em">${n}</b></p>`);
+const linkFail = (msg) => html(page("Sign in", `<p>${esc(msg)}</p><p><a href="${BASE}">Logbook home</a></p>`), 400);
+
+async function finishLink(env, row) {
+  await run(env, "DELETE FROM sso WHERE browser=? AND provider IN ('email','email-ok')", row.browser);
+  const clear = mlCookie("", 0);
+  if (row.purpose === "admin") {
+    if (row.nonce !== env.NOTIFY_TO.toLowerCase()) return linkFail("That account isn't the admin.");
+    const res = await adminSignedIn(env);
+    res.headers.append("Set-Cookie", clear);
+    return res;
+  }
+  const q = new URLSearchParams(row.ctx);
+  const acct = await one(env, "SELECT * FROM accounts WHERE email=?", row.nonce);
+  if ((await checkAuthorize(env, q)) || !acct || acct.status !== "approved") return linkFail("That sign-in isn't valid any more. Start again from Claude.");
+  const res = await grantRedirect(env, q, acct.alias);
+  const h = new Headers(res.headers); h.append("Set-Cookie", clear);
+  return new Response(null, { status: res.status, headers: h });
+}
+
+async function magic(request, env, url) {
+  if (request.method !== "POST") {
+    const t = String(url.searchParams.get("t") || "");
+    const row = await one(env, "SELECT purpose,nonce,browser,expires FROM sso WHERE state=? AND provider='email'", await sha(t));
+    if (!row || row.expires < now()) return linkFail("That link expired or was already used. Ask for a new one.");
+    const b = mlBrowser(request), here = !!b && (await sha(b)) === row.browser;
+    const hidden = `<input type="hidden" name="t" value="${esc(t)}">`;
+    const who = `<b>${esc(row.nonce)}</b>${row.purpose === "admin" ? " to Admin" : ""}`;
+    if (here) return html(page("Sign in", `<h1>Sign in to Logbook</h1><p>Sign in as ${who}?</p><form method="post">${hidden}<p><button>Sign in</button></p></form>`));
+    const n = mlNumber(row.browser), picks = new Set([n]);
+    while (picks.size < 3) picks.add(10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90));
+    const opts = [...picks].sort(() => crypto.getRandomValues(new Uint8Array(1))[0] - 128);
+    return html(page("Sign in", `<h1>Sign in to Logbook</h1><p>Sign in as ${who}? Select the number shown in the window where you asked for this link.</p>
+<form method="post">${hidden}<p>${opts.map((o) => `<button name="n" value="${o}" style="font-size:22px;min-width:84px;margin-right:8px">${o}</button>`).join("")}</p></form>
+<p class="mut">Didn't ask to sign in? Close this page. Nothing happens.</p>`));
+  }
+  if (foreign(request)) return linkFail("Refused.");
+  const f = await request.formData();
+  const h = await sha(String(f.get("t") || ""));
+  const row = await one(env, "SELECT * FROM sso WHERE state=? AND provider='email'", h);
+  if (!row || row.expires < now()) return linkFail("That link expired or was already used. Ask for a new one.");
+  const b = mlBrowser(request);
+  if (b && (await sha(b)) === row.browser) return finishLink(env, row);
+  if (String(f.get("n")) !== String(mlNumber(row.browser))) { // one guess only
+    await run(env, "DELETE FROM sso WHERE state=?", h);
+    return linkFail("That number didn't match, so the link was cancelled. Ask for a new one.");
+  }
+  await run(env, "UPDATE sso SET provider='email-ok' WHERE state=?", h);
+  return html(page("Sign in", `<h1>Confirmed</h1><p>Go back to the window where you started. It signs you in within a few seconds. You can close this one.</p>`));
+}
+
+async function magicWait(request, env) {
+  const b = mlBrowser(request);
+  if (!b) return linkFail("That sign-in expired. Start again.");
+  const row = await one(env, "SELECT * FROM sso WHERE browser=? AND provider IN ('email','email-ok') ORDER BY provider DESC LIMIT 1", await sha(b));
+  if (row && row.expires < now()) return linkFail("That sign-in expired. Start again.");
+  if (row && row.provider === "email-ok") return finishLink(env, row);
+  return html(waitPage(row ? row.nonce : "your address", mlNumber(await sha(b))));
 }
 
 // ---- OAuth 2.1 for the connector (PKCE S256, dynamic registration) -------------
@@ -80,12 +147,8 @@ async function authorize(request, env, url) {
   if (!email) return html(signin({ step: "email", error: "Enter a valid email.", sso, q: qs }));
   const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
   const approved = acct && acct.status === "approved";
-  if (f.get("step") === "email") {
-    if (approved && !(await sendCode(env, email, "signin"))) return html(signin({ step: "email", error: "Too many codes this hour. Try again later.", sso, q: qs }));
-    return html(signin({ step: "code", email }));  // same answer whether or not the address is approved
-  }
-  if (!approved || !(await useCode(env, email, "signin", f.get("code")))) return html(signin({ step: "code", email, error: "That code didn't work. Check it, or request a new one." }));
-  return grantRedirect(env, q, acct.alias);
+  // Same answer whether or not the address is approved.
+  return (await sendLink(env, email, "signin", qs, approved)) || html(signin({ step: "email", error: "Too many sign-in emails this hour. Try again later.", sso, q: qs }));
 }
 
 async function grantRedirect(env, q, alias) {
@@ -253,17 +316,13 @@ async function ssoCallback(request, env) {
   } catch { return fail("We couldn't verify that sign-in. Start again."); }
   if (claims.nonce ? (await sha(claims.nonce)) !== row.nonce : !p.nonceOptional) return fail("We couldn't verify that sign-in. Start again.");
   const email = cleanEmail(p.email(claims));
-  if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email code instead.`);
+  if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email link instead.`);
   const clear = `lb_sso=; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=0`;
   const isAdmin = email === env.NOTIFY_TO.toLowerCase();
   // The admin using "Continue with" on the home page is signing in, not asking for access.
   if (row.purpose === "admin" || (row.purpose === "request" && isAdmin)) {
     if (!isAdmin) return fail("That account isn't the admin.");
-    const s = rand();
-    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
-    // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.
-    const res = html(page("Admin", `<meta http-equiv="refresh" content="0;url=${BASE}/admin"><p>Signed in. <a href="${BASE}/admin">Open Admin</a></p>`));
-    res.headers.append("Set-Cookie", adminCookie(s, ADMIN_TTL));
+    const res = await adminSignedIn(env);
     res.headers.append("Set-Cookie", clear);
     return res;
   }
@@ -279,6 +338,14 @@ async function ssoCallback(request, env) {
 // Covers the whole site so the public pages know the admin is signed in. Strict: never sent from another site.
 const adminCookie = (v, age) => `lb_admin=${v}; Path=${BASE}; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 const adminCookies = (request) => [...(request.headers.get("Cookie") || "").matchAll(/(?:^|;\s*)lb_admin=([^;]+)/g)].map((m) => m[1]);
+async function adminSignedIn(env) {
+  const s = rand();
+  await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
+  // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.
+  const res = html(page("Admin", `<meta http-equiv="refresh" content="0;url=${BASE}/admin"><p>Signed in. <a href="${BASE}/admin">Open Admin</a></p>`));
+  res.headers.append("Set-Cookie", adminCookie(s, ADMIN_TTL));
+  return res;
+}
 async function adminSession(request, env) {
   for (const v of adminCookies(request)) {
     const t = await one(env, "SELECT expires FROM tokens WHERE hash=? AND kind='admin'", await sha(v));
@@ -300,7 +367,7 @@ async function decide(env, email, act) {
       await run(env, "DELETE FROM reports WHERE alias=?", a.alias);
       await run(env, "DELETE FROM tokens WHERE alias=?", a.alias);
       await run(env, "DELETE FROM grants WHERE alias=?", a.alias);
-      await run(env, "DELETE FROM codes WHERE key IN (?,?)", `signin:${email}`, `admin:${email}`);
+      await run(env, "DELETE FROM sso WHERE provider IN ('email','email-ok') AND nonce=?", email);
       await run(env, "DELETE FROM sends WHERE email=?", email);
       await run(env, "DELETE FROM accounts WHERE email=?", email);
     }
@@ -331,11 +398,8 @@ async function admin(request, env, url) {
     if (!isPost) return html(adminPage({ step: "email", sso: enabled(env) }));
     const email = cleanEmail(f.get("email"));
     const isAdmin = email && email === env.NOTIFY_TO.toLowerCase();
-    if (f.get("step") === "email") { if (isAdmin) await sendCode(env, email, "admin"); return html(adminPage({ step: "code", email })); }
-    if (!isAdmin || !(await useCode(env, email, "admin", f.get("code")))) return html(adminPage({ step: "code", email, error: "That code didn't work." }));
-    const s = rand();
-    await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
-    return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": adminCookie(s, ADMIN_TTL) } });
+    if (!email) return html(adminPage({ step: "email", error: "Enter a valid email.", sso: enabled(env) }));
+    return (await sendLink(env, email, "admin", "", isAdmin)) || html(adminPage({ step: "email", error: "Too many sign-in emails this hour. Try again later.", sso: enabled(env) }));
   }
   if (isPost) {
     const email = cleanEmail(f.get("email")), act = f.get("action");
@@ -366,7 +430,6 @@ export async function sweep(env) {
   await run(env, "DELETE FROM accounts WHERE status='pending' AND requested_at<?", now() - PENDING_DAYS * 86400);
   await run(env, "DELETE FROM tokens WHERE expires<?", now());
   await run(env, "DELETE FROM grants WHERE expires<?", now());
-  await run(env, "DELETE FROM codes WHERE expires<?", now());
   await run(env, "DELETE FROM sso WHERE expires<?", now());
   await run(env, "DELETE FROM sends WHERE at<?", now() - 86400);
 }
@@ -390,6 +453,8 @@ export async function route(request, env) {
   if (p === `${BASE}/token` && request.method === "POST") return token(request, env);
   if (p === `${BASE}/admin`) return admin(request, env, url);
   if (p === `${BASE}/approve`) return approveLink(request, env, url);
+  if (p === `${BASE}/magic`) return magic(request, env, url);
+  if (p === `${BASE}/magic/wait`) return magicWait(request, env);
   if (p === `${BASE}/sso/start`) return ssoStart(env, url);
   if (p === `${BASE}/sso/callback`) return ssoCallback(request, env);
   return pub(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);

@@ -9,9 +9,9 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 | What | Why | How long |
 |---|---|---|
 | Email address, a random tester name, approval status, Terms version agreed and when | Sign-in; proof of agreement | Until the member or the developer removes access; undecided requests 90 days |
-| Sign-in codes and tokens, as SHA-256 hashes only | Keep the member signed in | Codes 15 min; access 1 hour; refresh 30 days, one use each |
+| Sign-in links and tokens, as SHA-256 hashes only (with the email while a link is unused) | Keep the member signed in | Links 15 min; access 1 hour; refresh 30 days, one use each |
 | With Google, Microsoft, Claude or LinkedIn sign-in: only the verified email they return (scope `openid email`) | Match the member to their approved address | Not kept beyond the email above |
-| Times codes were sent | Limit to 5 codes an hour | 24 hours |
+| Times sign-in links were sent | Limit to 5 links an hour | 24 hours |
 | Feedback and weekly usage reports the member chose to send, under their tester name | Improve the Logbook | Until the member deletes them, at most 365 days |
 
 ## Checks
@@ -21,7 +21,7 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 4. A nightly job re-checks stored text with the current rules and deletes anything that fails, plus expired records.
 
 ## Who sees it
-Only the developer, signed in with an emailed code. Notices carry no contents. Email goes through Cloudflare's email service.
+Only the developer, signed in with an emailed link. Notices carry no contents. Email goes through Cloudflare's email service.
 
 ## Member controls
 `show_my_data` lists everything held for the member, word for word. `delete_my_data` deletes what they sent, or with `everything` their whole account record too, which ends access. The app's Settings, Delete all my data, wipes the Logbook artifact itself. Other requests: logbook@nateholmes.ai. Removing a member deletes their tokens and everything they sent.

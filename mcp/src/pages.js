@@ -97,7 +97,7 @@ export const setup = () => page("Set up", `
 </div>
 
 <div class="step"><b>2</b><h2>Sign in</h2></div>
-<p>Claude opens a Logbook sign-in page. Select one of the <b>Continue with</b> buttons, or use your email and the 6-digit code we send. No password.</p>
+<p>Claude opens a Logbook sign-in page. Select one of the <b>Continue with</b> buttons, or use your email and the sign-in link we send. No password.</p>
 
 <div class="step"><b>3</b><h2>Start your Logbook</h2></div>
 <p>One tap opens a new Claude chat with the request filled in. Press send. Claude asks a few questions, makes your Logbook in your account, and gives you one line to paste into your Claude preferences.</p>
@@ -112,9 +112,9 @@ export const setup = () => page("Set up", `
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, whether you're approved, and which version of the Terms you agreed to and when</td><td>To let you sign in, and to record your agreement</td><td>Until you or the developer remove your access. Requests not decided within 90 days are deleted</td></tr>
-<tr><td>Sign-in codes and session tokens, stored only as one-way hashes</td><td>To keep you signed in</td><td>Codes 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
+<tr><td>Sign-in links and session tokens, stored only as one-way hashes, with your email while a link is unused</td><td>To keep you signed in</td><td>Links 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
 <tr><td>If you sign in with Google, Microsoft, Claude or LinkedIn: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
-<tr><td>The times codes were sent to your address</td><td>To limit codes to 5 an hour</td><td>24 hours</td></tr>
+<tr><td>The times sign-in links were sent to your address</td><td>To limit links to 5 an hour</td><td>24 hours</td></tr>
 <tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So the developer can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
 
 export const privacy = () => page("Privacy", `
@@ -129,10 +129,10 @@ export const privacy = () => page("Privacy", `
 <li><b>Free text is checked twice.</b> Claude removes names, numbers and confidential matters before showing you the text. Then the server refuses text with an email address, web address, phone or long number, money amount, a sensitive word (such as merger, salary or lawsuit) or a capitalized name. Refused text is never stored.</li>
 <li><b>You see it first.</b> Nothing is sent until you've read the exact text and said Send.</li>
 <li><b>Nightly re-check.</b> Each night, stored text is checked again with the current rules, and anything that fails is deleted.</li></ol>
-<h2>How it's used</h2><p>Only to let you sign in, to email you sign-in codes and access decisions, and to improve the Logbook from what you chose to send. Never sold, rented or shared for advertising. No profiling and no automated decisions about you.</p>
-<h2>Who can see it</h2><p>Only the developer, after signing in with a code sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
+<h2>How it's used</h2><p>Only to let you sign in, to email you sign-in links and access decisions, and to improve the Logbook from what you chose to send. Never sold, rented or shared for advertising. No profiling and no automated decisions about you.</p>
+<h2>Who can see it</h2><p>Only the developer, after signing in with a link sent to the developer's email. The developer gets an email when a request or report arrives, with no report contents.</p>
 <h2>Service providers</h2><p>Cloudflare hosts the service, stores the data and sends its emails, under its own privacy terms. If you choose Continue with Google, Microsoft, Claude or LinkedIn, that company confirms your email address under its own privacy terms. Claude, made by Anthropic, connects to the service when you use the connector. Your chats and your Logbook are governed by your agreement with Anthropic, not this policy. We disclose data to others only if the law requires it.</p>
-<h2>Security</h2><p>HTTPS only. Codes and tokens are stored only as one-way hashes. Approved emails only, with limits on codes and tries. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
+<h2>Security</h2><p>HTTPS only. Sign-in links and tokens are stored only as one-way hashes. Approved emails only, with a limit on how many links are sent. No system is perfectly secure. If a breach affects your data, we'll tell you as the law requires.</p>
 <h2>Your choices and rights</h2><p>In Claude: "show my Logbook data" lists everything the server holds from you, word for word. "Delete all my Logbook data" removes all of it for good, including your email address and Terms record, and ends your access. Your Logbook itself lives in your Claude account: its <b>Settings</b>, <b>Delete all my data</b> wipes every entry, setting and shared copy in one step. For any other privacy request, email ${mailto}. We answer within 30 days. If your access is removed, everything you sent is deleted with it.</p>
 <h2>Children</h2><p>The service is for people 18 and older. We don't knowingly collect data from anyone younger. If you think we have, email us and we'll delete it.</p>
 <h2>Do Not Track and location</h2><p>The service doesn't track you across sites, so browser Do Not Track signals change nothing here. The service is run from the United States and meant for testers there. Cloudflare may process data in other countries.</p>
@@ -143,7 +143,7 @@ export const privacy = () => page("Privacy", `
 // The complete list of what the server holds. Keep it in step with schema.sql and tools.js (reportText, feedbackText).
 export const SERVER_HOLDS = [
   "Access record: email address, a random tester name, approval status, request and approval dates, and the Terms version agreed to and when.",
-  "Sign-in security: one-time codes and session tokens, stored only as one-way hashes and expiring within 15 minutes to 30 days, plus the times codes were sent (kept 24 hours, for rate limits).",
+  "Sign-in security: one-time sign-in links and session tokens, stored only as one-way hashes and expiring within 15 minutes to 30 days, plus the times links were sent (kept 24 hours, for rate limits).",
   "Weekly usage report, only if the user chooses to send one: the week; how many entries were saved of each kind (commitment, decision, deadline and so on); counts by generic topic from a fixed list of 9 (Hiring, Budget, Operations, Strategy, Board, Customers, Projects, Communications, Other); which app features were used, worked or had trouble, from a fixed list; an error count; and an optional short comment. Counts of 1 or 2 show as \"under 3\". Kept at most 365 days.",
   "Feedback, only if the user chooses to send it: the words they typed, after Claude and the server have checked them. Kept at most 365 days.",
 ];
@@ -164,7 +164,7 @@ Checks on both ends:
 - I can see everything the server holds about me, word for word, and delete all of it at any time with one request in Claude. The Logbook's own Delete all my data button wipes every entry and setting in one step.
 
 Connector URL: ${CONNECTOR}
-Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google, Microsoft, Claude or LinkedIn sign-in or an emailed one-time code.
+Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google, Microsoft, Claude or LinkedIn sign-in or an emailed one-time sign-in link.
 Privacy details: https://nateholmes.ai/logbook/privacy
 Source code (GPL-3.0): ${SOURCE}
 
@@ -180,7 +180,7 @@ export const itkit = () => page("For IT", `
 <tr><td>What it is</td><td>A Claude artifact in the user's own account, plus a remote MCP connector that delivers the instructions (skill) and the template link</td></tr>
 <tr><td>Connector URL</td><td><code>${CONNECTOR}</code></td></tr>
 <tr><td>Hosting</td><td>A Cloudflare Worker with a Cloudflare D1 database, on the developer's Cloudflare account. HTTPS on port 443</td></tr>
-<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google, Microsoft, Claude or LinkedIn (OpenID Connect, signed ID token checked on the server, verified email only; Claude uses the code flow with PKCE and a client secret kept as a Worker secret), or email one-time codes, 5 tries, 15 minutes, 5 an hour. Tokens and codes stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
+<tr><td>Authentication</td><td>OAuth 2.1, PKCE S256 required, dynamic client registration limited to claude.ai and claude.com redirects. Sign in with Google, Microsoft, Claude or LinkedIn (OpenID Connect, signed ID token checked on the server, verified email only; Claude uses the code flow with PKCE and a client secret kept as a Worker secret), or an emailed one-time sign-in link (15 minutes, 5 an hour; the link opens a confirm page and only its POST signs in, so mail scanners can't use it). Tokens and links stored as SHA-256 hashes. Access 1 hour, refresh 30 days, one use each</td></tr>
 <tr><td>Access</td><td>Only addresses the developer approves. Removing a user deletes their tokens and everything they sent</td></tr>
 <tr><td>Tools</td><td><code>get_logbook_skill</code>, <code>send_feedback</code>, <code>send_usage_report</code>, <code>show_my_data</code>, <code>delete_my_data</code>. No tool reads or receives Logbook contents</td></tr>
 <tr><td>Data kept</td><td>All Logbook data stays in the user's own Claude account. The server holds only:<ol>${SERVER_HOLDS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>Cloudflare, the host, also handles standard request data such as IP addresses to serve and protect the site.</td></tr>
@@ -208,14 +208,10 @@ export const terms = () => page("Terms", `
 <h2>10. Law and changes</h2><p>Colorado law governs these terms, without regard to conflict-of-law rules, and courts in Colorado decide any dispute. If part of these terms can't be enforced, the rest still applies. We may update these terms by posting a new version here with a new date. Using the service after that means you accept them.</p>
 <h2>11. Contact</h2><p>${mailto}</p>`);
 
-export function signin({ step, email = "", error = "", sso, q = "" }) {
-  const body = step === "email"
-    ? `${ssoButtons(sso, "signin", q)}<p>Enter your approved email. We'll send you a 6-digit code.</p><form method="post"><input type="hidden" name="step" value="email">
-       <input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="you@example.com"><p><button>Send code</button></p></form>
-       <p class="mut">Not approved yet? <a href="/logbook">Request access</a>. Signing in means you agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>`
-    : `<p>If <b>${esc(email)}</b> is approved, a code is on its way. It works once, for 15 minutes.</p><form method="post"><input type="hidden" name="step" value="code">
-       <input type="hidden" name="email" value="${esc(email)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required aria-label="6-digit code" placeholder="123456">
-       <p><button>Sign in</button></p></form>`;
+export function signin({ error = "", sso, q = "" }) {
+  const body = `${ssoButtons(sso, "signin", q)}<p>Or enter your approved email and we'll send you a sign-in link.</p><form method="post"><input type="hidden" name="step" value="email">
+       <input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="you@example.com"><p><button>Email me a link</button></p></form>
+       <p class="mut">Not approved yet? <a href="/logbook">Request access</a>. Signing in means you agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>`;
   return page("Sign in", `<h1>Sign in to Logbook</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${body}`);
 }
 
@@ -254,10 +250,7 @@ const termsPill = (a) => !a.agreed_at ? `<span class="pill warn">Not agreed</spa
 
 export function adminPage({ step, email = "", error = "", accounts = [], reports = [], sso }) {
   const head = (sub) => `<div class="top"><div><div class="kick">Logbook · Admin</div><h1>Admin</h1><p>${sub}</p></div></div>`;
-  if (step !== "in") return page("Admin", `${head(step === "email" ? "Sign in to manage testers and read feedback." : "Check your email for the code.")}${error ? `<p class="err">${esc(error)}</p>` : ""}<div class="box" style="padding:22px 24px;max-width:520px">${step === "email"
-    ? `${ssoButtons(sso, "admin")}<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="Admin email"><p><button>Send code</button></p></form>`
-    : `<p>If that's the admin address, a code is on its way.</p><form method="post"><input type="hidden" name="step" value="code"><input type="hidden" name="email" value="${esc(email)}">
-       <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code" placeholder="123456"><p><button>Sign in</button></p></form>`}</div>`, ADMIN_CSS);
+  if (step !== "in") return page("Admin", `${head("Sign in to manage testers and read feedback.")}${error ? `<p class="err">${esc(error)}</p>` : ""}<div class="box" style="padding:22px 24px;max-width:520px">${ssoButtons(sso, "admin")}<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="Admin email"><p><button>Email me a link</button></p></form></div>`, ADMIN_CSS);
 
   const pending = accounts.filter((a) => a.status === "pending"), testers = accounts.filter((a) => a.status !== "pending");
   const current = testers.filter((a) => a.terms === TERMS_VERSION).length;
