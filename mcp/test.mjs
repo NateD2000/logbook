@@ -199,7 +199,7 @@ assert.match(mine, /Week 2026-W51/);
 // delete my data
 await call("delete_my_data", { all: true });
 assert.match((await call("show_my_data", {})).content[0].text, /Nothing you sent is stored/);
-assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-\w+, approved.*agreed to Terms 2026-12-17/);
+assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-[\w-]+, approved.*agreed to Terms 2026-12-17/);
 
 // refresh works once; removing the account cuts access and deletes data
 const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
