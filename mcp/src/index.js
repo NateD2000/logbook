@@ -205,7 +205,7 @@ async function addRequest(env, email) {
   }
 }
 
-// ---- Continue with Google / Microsoft / Claude (see sso.js) -------------------------------------
+// ---- Continue with Google / Microsoft / Claude / LinkedIn (see sso.js) -------------------------------------
 const SSO_TTL = 600, SSO_PURPOSES = ["admin", "request", "signin"];
 
 async function ssoStart(env, url) {
@@ -218,8 +218,9 @@ async function ssoStart(env, url) {
   await run(env, "INSERT INTO sso(state,nonce,browser,provider,purpose,ctx,expires) VALUES(?,?,?,?,?,?,?)", await sha(state), await sha(nonce), await sha(browser), provider, purpose, ctx, now() + SSO_TTL);
   const to = new URL(p.auth);
   // Code flow: the browser cookie doubles as the PKCE verifier, so nothing more is stored.
-  const params = p.token ? { response_type: "code", code_challenge: b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(browser))), code_challenge_method: "S256" }
-    : { response_type: "id_token", response_mode: "form_post", prompt: "select_account" };
+  const params = !p.token ? { response_type: "id_token", response_mode: "form_post", prompt: "select_account" }
+    : p.pkce ? { response_type: "code", code_challenge: b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(browser))), code_challenge_method: "S256" }
+    : { response_type: "code" };
   for (const [k, v] of Object.entries({ client_id: env[p.env], redirect_uri: ISSUER + "/sso/callback", scope: "openid email", state, nonce, ...params })) to.searchParams.set(k, v);
   // SameSite=None: the provider posts back cross-site, and this cookie proves it's the same browser.
   return new Response(null, { status: 302, headers: { Location: to.toString(), "Set-Cookie": `lb_sso=${browser}; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=${SSO_TTL}` } });
@@ -240,15 +241,17 @@ async function ssoCallback(request, env) {
   const fetcher = env.FETCH || fetch;
   try {
     let idToken = f.get("id_token");
-    if (p.token) { // code flow: check the issuer, then trade the code for the id_token
-      if (request.method !== "GET" || f.get("iss") !== p.issuer) throw new Error("wrong flow");
-      const res = await fetcher(p.token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grant_type: "authorization_code", code: f.get("code"), code_verifier: c[1], redirect_uri: ISSUER + "/sso/callback", client_id: env[p.env], client_secret: env[p.secret] }) });
+    if (p.token) { // code flow: check the issuer where the provider sends one, then trade the code for the id_token
+      if (request.method !== "GET" || (p.issuer && f.get("iss") !== p.issuer)) throw new Error("wrong flow");
+      const grant = { grant_type: "authorization_code", code: f.get("code"), ...(p.pkce ? { code_verifier: c[1] } : {}), redirect_uri: ISSUER + "/sso/callback", client_id: env[p.env], client_secret: env[p.secret] };
+      const res = await fetcher(p.token, p.form ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(grant).toString() }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(grant) });
       if (!res.ok) throw new Error("token exchange failed");
       idToken = (await res.json()).id_token;
     } else if (request.method !== "POST") throw new Error("wrong flow");
     claims = await verifyIdToken(idToken, row.provider, env[p.env], fetcher);
   } catch { return fail("We couldn't verify that sign-in. Start again."); }
-  if (!claims.nonce || (await sha(claims.nonce)) !== row.nonce) return fail("We couldn't verify that sign-in. Start again.");
+  if (claims.nonce ? (await sha(claims.nonce)) !== row.nonce : !p.nonceOptional) return fail("We couldn't verify that sign-in. Start again.");
   const email = cleanEmail(p.email(claims));
   if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email code instead.`);
   const clear = `lb_sso=; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=0`;
