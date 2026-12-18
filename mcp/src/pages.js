@@ -86,14 +86,20 @@ export const privacy = () => page("Privacy", `
 
 const IT_EMAIL = `Hi,
 
-I'd like to try Logbook, a free open-source tool that helps Claude keep track of my commitments, decisions and deadlines. Could you review it and, if it's OK, add its connector for me?
+I'd like to try Logbook, a free open-source tool that helps Claude keep track of my commitments, decisions and deadlines. Could you review it and, if it's OK, add its connector for me? Everything you need to review it is here: https://nateholmes.ai/logbook/it
 
 What it is: a Claude artifact that lives in my own Claude account, plus a remote MCP connector that gives Claude the setup instructions and a blank template. The connector cannot read my Logbook or my chats.
 
+No company data is collected. The server keeps my email address for sign-in, and only the feedback or usage summaries I choose to send. Usage summaries are counts from fixed categories (entry kinds, features used, generic topics such as Hiring or Budget), used only to improve the tool. It's private by design: no entries, names or company details are ever included.
+
+Checks on both ends:
+- On my side, Claude strips names, numbers and anything confidential, and shows me the exact text. Nothing is sent until I've read it and said Send.
+- On the server side, anything outside the fixed categories is refused, as is free text with names, email or web addresses, numbers, money amounts or sensitive words. Refused text is never stored, and stored text is re-checked every night.
+- I can see everything the server holds from me, word for word, and delete it at any time with one request in Claude.
+
 Connector URL: ${CONNECTOR}
 Sign-in: OAuth 2.1 with PKCE and dynamic client registration. Approved emails only, by Google, Microsoft or Claude sign-in or an emailed one-time code.
-Data it keeps: my email address, and only the feedback or usage counts I choose to send, after I've read the exact text. No company data. Details: https://nateholmes.ai/logbook/privacy
-Admin guide: https://nateholmes.ai/logbook/it
+Privacy details: https://nateholmes.ai/logbook/privacy
 Source code (GPL-3.0): ${SOURCE}
 
 To add it on Team or Enterprise: Organization settings, Connectors, Add, Custom, Web, then paste the URL.
