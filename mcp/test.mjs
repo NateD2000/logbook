@@ -165,9 +165,9 @@ const b64u = (x) => Buffer.from(x).toString("base64url");
 const jwt = async (claims, key = kp.privateKey) => { const hp = b64u(JSON.stringify({ alg: "RS256", kid: "k1" })) + "." + b64u(JSON.stringify(claims));
   return hp + "." + b64u(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(hp)))); };
 const nowS = Math.floor(Date.now() / 1000);
-assert.doesNotMatch(await (await req("/logbook")).text(), /Continue with/, "no buttons until a provider is set");
+assert.doesNotMatch(await (await req("/logbook")).text(), /Continue with|Sign in with/, "no buttons until a provider is set");
 env.GOOGLE_CLIENT_ID = "gid"; env.MICROSOFT_CLIENT_ID = "mid";
-assert.match(await (await req("/logbook")).text(), /Continue with Google.*Continue with Microsoft/s);
+assert.match(await (await req("/logbook")).text(), /sso-google.*Continue with Google.*Sign in with Microsoft/s);
 assert.match(await (await req("/logbook/admin")).text(), /purpose=admin/);
 assert.match(await (await req(authq)).text(), /purpose=signin&amp;q=/);
 async function start(provider, purpose, extra = {}) {
