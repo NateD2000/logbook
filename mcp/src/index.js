@@ -186,6 +186,7 @@ async function requestAccess(request, env) {
 
 // Every path here (form checkbox, or "Continue with" under the agreement notice) is an agreement to the terms, so it's recorded.
 async function addRequest(env, email) {
+  if (email === env.NOTIFY_TO.toLowerCase()) return; // the admin never needs access
   const existing = await one(env, "SELECT status FROM accounts WHERE email=?", email);
   if (existing) await run(env, "UPDATE accounts SET terms=?, agreed_at=? WHERE email=?", TERMS_VERSION, now(), email);
   if (!existing) {
@@ -243,8 +244,10 @@ async function ssoCallback(request, env) {
   const email = cleanEmail(p.email(claims));
   if (!email) return fail(`Your ${p.name} account didn't share a verified email address. Use the email code instead.`);
   const clear = `lb_sso=; Path=${BASE}/sso; HttpOnly; Secure; SameSite=None; Max-Age=0`;
-  if (row.purpose === "admin") {
-    if (email !== env.NOTIFY_TO.toLowerCase()) return fail("That account isn't the admin.");
+  const isAdmin = email === env.NOTIFY_TO.toLowerCase();
+  // The admin using "Continue with" on the home page is signing in, not asking for access.
+  if (row.purpose === "admin" || (row.purpose === "request" && isAdmin)) {
+    if (!isAdmin) return fail("That account isn't the admin.");
     const s = rand();
     await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
     // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.

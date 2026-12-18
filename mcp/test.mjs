@@ -220,6 +220,16 @@ assert.match(r.headers.get("Set-Cookie"), /lb_admin=;.*Max-Age=0/);
 assert.match(r.headers.get("Set-Cookie"), /Path=\/logbook;.*Path=\/logbook\/admin;/, "clears the new and the old cookie");
 assert.doesNotMatch(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Feedback and reports/, "signed out token is dead");
 
+// the admin pressing "Continue with Google" on the home page signs in; no request, no email
+s = await start("google", "request");
+before = mails.length;
+r = await cb(s, await jwt(g(s, { email: "Admin@Example.com" })));
+assert.match(r.headers.get("Set-Cookie"), /lb_admin=[^;]+; Path=\/logbook;/);
+assert.equal(mails.length, before, "no access-request email for the admin");
+assert.equal(db.prepare("SELECT count(*) n FROM accounts WHERE email='admin@example.com'").get().n, 0);
+await req("/logbook", { method: "POST", body: form({ email: "admin@example.com", agree: "yes" }) });
+assert.equal(mails.length, before, "form request for the admin is ignored");
+
 // request access with Google
 s = await start("google", "request");
 before = mails.length;
