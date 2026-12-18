@@ -1,6 +1,6 @@
 // Logbook site and connector at nateholmes.ai/logbook. GPL-3.0-or-later. See PRIVACY.md for what is kept.
 import { tools, feedbackText, reportText, privacyIssues, SHOW_FIRST, TEMPLATE } from "./tools.js";
-import { TERMS_VERSION, page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
+import { TERMS_VERSION, WHO, ADMIN_LINK, page, home, setup, privacy, terms, itkit, signin, adminPage, esc } from "./pages.js";
 import { PROVIDERS, enabled, verifyIdToken } from "./sso.js";
 
 const BASE = "/logbook";
@@ -249,7 +249,7 @@ async function ssoCallback(request, env) {
     await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
     // A page, not a redirect: the Strict admin cookie isn't sent on a redirect that started on another site.
     const res = html(page("Admin", `<meta http-equiv="refresh" content="0;url=${BASE}/admin"><p>Signed in. <a href="${BASE}/admin">Open Admin</a></p>`));
-    res.headers.append("Set-Cookie", `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}`);
+    res.headers.append("Set-Cookie", adminCookie(s, ADMIN_TTL));
     res.headers.append("Set-Cookie", clear);
     return res;
   }
@@ -262,11 +262,15 @@ async function ssoCallback(request, env) {
 }
 
 // ---- admin (the developer only) ----------------------------------------------------------------
+// Covers the whole site so the public pages know the admin is signed in. Strict: never sent from another site.
+const adminCookie = (v, age) => `lb_admin=${v}; Path=${BASE}; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+const adminCookies = (request) => [...(request.headers.get("Cookie") || "").matchAll(/(?:^|;\s*)lb_admin=([^;]+)/g)].map((m) => m[1]);
 async function adminSession(request, env) {
-  const c = /(?:^|;\s*)lb_admin=([^;]+)/.exec(request.headers.get("Cookie") || "");
-  if (!c) return false;
-  const t = await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='admin'", await sha(c[1]));
-  return !!t && t.expires > now();
+  for (const v of adminCookies(request)) {
+    const t = await one(env, "SELECT expires FROM tokens WHERE hash=? AND kind='admin'", await sha(v));
+    if (t && t.expires > now()) return true;
+  }
+  return false;
 }
 
 // Refuse cross-site posts. A missing Origin is allowed: the admin cookie is SameSite=Strict anyway.
@@ -314,14 +318,16 @@ async function admin(request, env, url) {
     if (!isAdmin || !(await useCode(env, email, "admin", f.get("code")))) return html(adminPage({ step: "code", email, error: "That code didn't work." }));
     const s = rand();
     await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(s), "admin", "admin", "", now() + ADMIN_TTL);
-    return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": `lb_admin=${s}; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN_TTL}` } });
+    return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": adminCookie(s, ADMIN_TTL) } });
   }
   if (isPost) {
     const email = cleanEmail(f.get("email")), act = f.get("action");
     if (act === "signout") {
-      const c = /(?:^|;\s*)lb_admin=([^;]+)/.exec(request.headers.get("Cookie") || "");
-      await run(env, "DELETE FROM tokens WHERE hash=? AND kind='admin'", await sha(c[1]));
-      return new Response(null, { status: 303, headers: { Location: `${BASE}/admin`, "Set-Cookie": `lb_admin=; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0` } });
+      for (const v of adminCookies(request)) await run(env, "DELETE FROM tokens WHERE hash=? AND kind='admin'", await sha(v));
+      const h = new Headers({ Location: `${BASE}/admin` });
+      h.append("Set-Cookie", adminCookie("", 0));
+      h.append("Set-Cookie", `lb_admin=; Path=${BASE}/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0`); // sessions from before the cookie covered the whole site
+      return new Response(null, { status: 303, headers: h });
     }
     if (act === "approve" && email) await decide(env, email, "approve");
     else if ((act === "decline" || act === "remove") && email) await decide(env, email, "decline");
@@ -353,11 +359,13 @@ export async function route(request, env) {
   const p = url.pathname.replace(/\/$/, "") || "/";
   if (p === `/.well-known/oauth-protected-resource${BASE}/mcp`) return json({ resource: RESOURCE, authorization_servers: [ISSUER], bearer_methods_supported: ["header"], resource_name: "Logbook" });
   if (p === `/.well-known/oauth-authorization-server${BASE}`) return json(serverMeta());
-  if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : html(home({ sso: enabled(env) }));
-  if (p === `${BASE}/setup`) return html(setup());
-  if (p === `${BASE}/privacy`) return html(privacy());
-  if (p === `${BASE}/terms`) return html(terms());
-  if (p === `${BASE}/it`) return html(itkit());
+  const me = request.method === "GET" && adminCookies(request).length > 0 && await adminSession(request, env);
+  const pub = (body, status) => html(me ? body.replace(WHO, ADMIN_LINK) : body, status);
+  if (p === BASE) return request.method === "POST" ? requestAccess(request, env) : pub(home({ sso: enabled(env), admin: me }));
+  if (p === `${BASE}/setup`) return pub(setup());
+  if (p === `${BASE}/privacy`) return pub(privacy());
+  if (p === `${BASE}/terms`) return pub(terms());
+  if (p === `${BASE}/it`) return pub(itkit());
   if (p === `${BASE}/mcp`) return mcp(request, env);
   if (p === `${BASE}/register` && request.method === "POST") return register(request, env);
   if (p === `${BASE}/authorize`) return authorize(request, env, url);
@@ -366,7 +374,7 @@ export async function route(request, env) {
   if (p === `${BASE}/approve`) return approveLink(request, env, url);
   if (p === `${BASE}/sso/start`) return ssoStart(env, url);
   if (p === `${BASE}/sso/callback`) return ssoCallback(request, env);
-  return html(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
+  return pub(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
 }
 
 export default {

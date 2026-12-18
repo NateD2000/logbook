@@ -89,6 +89,15 @@ assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Strict; Ma
 assert.equal((await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: "https://evil.example" }, body: form({ email: "tess@example.com", action: "approve" }) })).status, 403);
 await req("/logbook/admin", { method: "POST", headers: { Cookie: cookie, Origin: O }, body: form({ email: "tess@example.com", action: "approve" }) });
 assert.equal(mails.at(-1).to, "tess@example.com");
+// signed in carries across the site: home and nav know the admin; others still see the request form
+assert.match(r.headers.get("Set-Cookie"), /Path=\/logbook;/);
+let hp = await (await req("/logbook", { headers: { Cookie: cookie } })).text();
+assert.match(hp, /Open Admin/); assert.match(hp, /Admin \(signed in\)/); assert.doesNotMatch(hp, /Request access/);
+assert.match(await (await req("/logbook/privacy", { headers: { Cookie: cookie } })).text(), /Admin \(signed in\)/);
+hp = await (await req("/logbook", { headers: { Cookie: "lb_admin=forged" } })).text();
+assert.match(hp, /Request access/); assert.doesNotMatch(hp, /signed in/);
+let ap = await (await req("/logbook/admin", { headers: { Cookie: cookie } })).text();
+assert.match(ap, /Waiting for your decision/); assert.match(ap, /tess@example\.com/);
 // someone else can't get an admin code
 before = mails.length;
 await req("/logbook/admin", { method: "POST", headers: { Origin: O }, body: form({ step: "email", email: "tess@example.com" }) });
@@ -208,6 +217,7 @@ assert.equal((await cb(s, await jwt(g(s)))).status, 400, "state works once");
 assert.match(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Sign out/);
 r = await req("/logbook/admin", { method: "POST", headers: { Cookie: adm.split(";")[0], Origin: O }, body: form({ action: "signout" }) });
 assert.match(r.headers.get("Set-Cookie"), /lb_admin=;.*Max-Age=0/);
+assert.match(r.headers.get("Set-Cookie"), /Path=\/logbook;.*Path=\/logbook\/admin;/, "clears the new and the old cookie");
 assert.doesNotMatch(await (await req("/logbook/admin", { headers: { Cookie: adm.split(";")[0] } })).text(), /Feedback and reports/, "signed out token is dead");
 
 // request access with Google

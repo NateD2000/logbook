@@ -8,12 +8,14 @@ const UPDATED = "December 17, 2026";
 export const TERMS_VERSION = "2026-12-17"; // change with UPDATED; stored with each agreement
 const mailto = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
 
-export const page = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+// Placeholder in the nav; the router swaps in ADMIN_LINK when the admin is signed in.
+export const WHO = "<!--who-->", ADMIN_LINK = `<a class="me" href="/logbook/admin">Admin (signed in)</a>`;
+export const page = (title, body, css = "") => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Logbook</title><style>
 :root{--bg:#0d1b2a;--card:#14263a;--tx:#e8edf2;--mut:#9fb0c2;--ac:#d4a84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:760px;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;margin:0 0 6px}h2{font-size:20px;margin:28px 0 8px;color:var(--ac)}
-a{color:var(--ac)}nav{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;font-size:14px}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--tx)}
+a{color:var(--ac)}nav{display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:28px;font-size:16px;font-weight:500}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--tx)}nav a.me{margin-left:auto;color:var(--ac)}
 .card{background:var(--card);border-radius:12px;padding:18px 20px;margin:14px 0}.mut{color:var(--mut);font-size:14px}
 input,button,textarea{font:inherit;border-radius:8px;border:1px solid #2c4560;padding:10px 12px}input,textarea{background:#0b1622;color:var(--tx);width:100%}
 button,.btn{background:var(--ac);color:#111;border:0;font-weight:600;cursor:pointer;display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none}
@@ -21,7 +23,8 @@ button,.btn{background:var(--ac);color:#111;border:0;font-weight:600;cursor:poin
 button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}form.row{display:flex;gap:8px;flex-wrap:wrap}form.row input{flex:1;min-width:200px}
 .err{color:#ff9b8a}code{background:#0b1622;padding:2px 6px;border-radius:6px;word-break:break-all}table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
-</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="/logbook/terms">Terms</a><a href="${SOURCE}">Source code</a></nav>
+:focus-visible{outline:3px solid var(--ac);outline-offset:3px}${css}
+</style></head><body><main><nav><a href="/logbook">Logbook</a><a href="/logbook/setup">Set up</a><a href="/logbook/privacy">Privacy</a><a href="/logbook/it">For IT</a><a href="/logbook/terms">Terms</a><a href="${SOURCE}">Source code</a>${WHO}</nav>
 ${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
 
 // "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
@@ -34,15 +37,15 @@ const LOGOS = {
 const ssoButtons = (sso = [], purpose, q = "") => sso.length ? `<p class="row" style="display:flex;gap:8px;flex-wrap:wrap">${sso.map((p) =>
   `<a class="sso sso-${p.id}" href="/logbook/sso/start?${esc(new URLSearchParams({ provider: p.id, purpose, ...(q ? { q } : {}) }))}">${LOGOS[p.id] || ""}${p.id === "microsoft" ? "Sign in with Microsoft" : `Continue with ${esc(p.name)}`}</a>`).join("")}</p><p class="mut">Or use your email:</p>` : "";
 
-export const home = ({ error, done, sso }) => page("Logbook", `
+export const home = ({ error, done, sso, admin }) => page("Logbook", `
 <h1>Logbook</h1><p>A running record of your commitments, decisions, deadlines and wins, kept inside your own Claude account. Claude offers to save things as they come up in any chat, reminds you of what applies before you plan or decide, and runs a short weekly review.</p>
 <div class="card"><b>Your Logbook stays yours.</b> It lives in your Claude account. This site and its developer can't read it. The connector only hands Claude the instructions and the blank template. <a href="/logbook/privacy">What's kept, exactly</a></div>
-<h2>Request access</h2>${done ? `<div class="card">Thanks. If your address is approved, you'll get an email with setup steps.</div>` : `
+${admin ? `<div class="card"><b>You're signed in as the admin.</b> Testers see the request form here. <p style="margin:12px 0 0"><a class="btn" href="/logbook/admin">Open Admin</a></p></div>` : `<h2>Request access</h2>${done ? `<div class="card">Thanks. If your address is approved, you'll get an email with setup steps.</div>` : `
 <p class="mut">It's a small test. The developer approves each tester. Requesting access means you're 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</p>
 ${ssoButtons(sso, "request")}<form class="row" method="post" action="/logbook"><input type="email" name="email" placeholder="you@example.com" required autocomplete="email" aria-label="Email"><button>Request access</button>
 <label class="mut" style="flex-basis:100%"><input type="checkbox" name="agree" value="yes" required style="width:auto;flex:none;min-width:0;margin-right:6px"> I'm 18 or older and agree to the <a href="/logbook/terms">Terms</a> and <a href="/logbook/privacy">Privacy Policy</a>.</label></form>
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
-<p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`);
+<p class="mut">Using it at work? Check with your company first. <a href="/logbook/it">The IT kit</a> has everything your Claude admin needs.</p>`}`}`);
 
 export const setup = () => page("Set up", `
 <h1>Set up your Logbook</h1><p>About five minutes. You need an approved email address.</p>
@@ -147,17 +150,64 @@ export function signin({ step, email = "", error = "", sso, q = "" }) {
   return page("Sign in", `<h1>Sign in to Logbook</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${body}`);
 }
 
+// Admin only: wider, denser layout in the site's colours. No scripts (the page's CSP blocks them).
+const ADMIN_CSS = `main{max-width:1080px}
+.kick{font:600 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ac)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.top h1{font-size:clamp(32px,4.4vw,44px);font-weight:800;letter-spacing:-.025em;line-height:1.1;margin:10px 0 6px}.top p{margin:0;color:var(--mut);font-size:17px}
+.who{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px;margin:8px 0 8px}
+.fig{display:block;background:var(--card);border:1px solid #22384f;border-radius:16px;padding:18px 20px;color:var(--tx);text-decoration:none;transition:border-color .2s}
+.fig:hover{border-color:rgba(212,168,75,.55)}.fig b{display:block;font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.05}.fig span{display:block;color:var(--mut);font-size:15px;margin-top:6px}
+.fig.hot{border-color:rgba(212,168,75,.5);background:linear-gradient(180deg,rgba(212,168,75,.12),var(--card))}.fig.hot b{color:var(--ac)}
+section{margin-top:40px}section h2{font-size:26px;color:var(--tx);margin:0 0 4px;letter-spacing:-.015em}.sub{color:var(--mut);margin:0 0 14px;font-size:15px}
+.box{background:var(--card);border:1px solid #22384f;border-radius:16px}
+.req{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 20px;margin:12px 0;border-color:rgba(212,168,75,.45)}
+.req .em{font-size:19px;font-weight:700;word-break:break-all}.req .meta{color:var(--mut);font-size:14px;margin-top:4px}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-block;font:600 12px/1 system-ui,sans-serif;padding:6px 10px;border-radius:99px;border:1px solid #2c4560;color:var(--mut);white-space:nowrap}
+.pill.ok{color:#f0d28a;background:rgba(212,168,75,.12);border-color:rgba(212,168,75,.4)}.pill.warn{color:#ff9b8a;border-color:rgba(255,155,138,.45);background:rgba(255,155,138,.08)}
+.alias{font:500 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mut)}
+.rows{padding:4px 0}.row{display:grid;grid-template-columns:minmax(0,2.2fr) 1fr .7fr 1.4fr 1.3fr;gap:12px;align-items:center;padding:14px 20px;border-top:1px solid #22384f}
+.row:first-child{border-top:0}.row.head{font:600 12px/1 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);padding-top:16px;padding-bottom:10px}
+.row .em{font-weight:600;word-break:break-all}.row .when{color:var(--mut);font-size:14px}
+details{position:relative}summary{list-style:none;cursor:pointer;display:inline-block;color:var(--mut);border:1px solid #2c4560;border-radius:8px;padding:8px 14px;font-weight:600;font-size:14px}summary::-webkit-details-marker{display:none}
+details[open] summary{color:var(--tx)}.confirm{margin-top:10px;padding:12px;border-radius:10px;background:rgba(255,155,138,.08);border:1px solid rgba(255,155,138,.35);font-size:14px}
+button.bad{background:#ff9b8a;color:#1a0d0a}button.sm{padding:8px 14px;font-size:14px}
+.rep{padding:18px 20px;margin:12px 0}.rep header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.rep header .when{color:var(--mut);font-size:14px;margin-right:auto}
+.rep pre{font-size:14px;line-height:1.55;background:#0b1622;border-radius:10px;padding:12px 14px}
+.empty{padding:22px 20px;color:var(--mut)}
+@media (max-width:760px){.row.head{display:none}.row{grid-template-columns:1fr 1fr;padding:16px}.row>:first-child,.row>:nth-child(4),.row>:last-child{grid-column:1/-1}}`;
+
+const day = (t) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const post = (fields, label, cls = "") => `<form method="post" style="display:inline">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("")}<button${cls ? ` class="${cls}"` : ""}>${label}</button></form>`;
+const termsPill = (a) => !a.agreed_at ? `<span class="pill warn">Not agreed</span>`
+  : a.terms === TERMS_VERSION ? `<span class="pill ok">Current, ${day(a.agreed_at)}</span>` : `<span class="pill warn">Older version ${esc(a.terms)}</span>`;
+
 export function adminPage({ step, email = "", error = "", accounts = [], reports = [], sso }) {
-  if (step !== "in") return page("Admin", `<h1>Admin</h1>${error ? `<p class="err">${esc(error)}</p>` : ""}${step === "email"
-    ? `${ssoButtons(sso, "admin")}<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required aria-label="Email"><p><button>Send code</button></p></form>`
+  const head = (sub) => `<div class="top"><div><div class="kick">Logbook · Admin</div><h1>Admin</h1><p>${sub}</p></div></div>`;
+  if (step !== "in") return page("Admin", `${head(step === "email" ? "Sign in to manage testers and read feedback." : "Check your email for the code.")}${error ? `<p class="err">${esc(error)}</p>` : ""}<div class="box" style="padding:22px 24px;max-width:520px">${step === "email"
+    ? `${ssoButtons(sso, "admin")}<form method="post"><input type="hidden" name="step" value="email"><input type="email" name="email" required autocomplete="email" aria-label="Email" placeholder="Admin email"><p><button>Send code</button></p></form>`
     : `<p>If that's the admin address, a code is on its way.</p><form method="post"><input type="hidden" name="step" value="code"><input type="hidden" name="email" value="${esc(email)}">
-       <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code"><p><button>Sign in</button></p></form>`}`);
-  const btn = (e, action, label, ghost) => `<form method="post" style="display:inline"><input type="hidden" name="email" value="${esc(e)}"><input type="hidden" name="action" value="${action}"><button${ghost ? ' class="ghost"' : ""}>${label}</button></form>`;
-  const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
-  const rows = accounts.map((a) => `<tr><td>${esc(a.email)}</td><td>${esc(a.alias)}</td><td>${esc(a.status)}</td><td>${day(a.requested_at)}</td><td>${a.agreed_at ? `${esc(a.terms)}, ${day(a.agreed_at)}` : "none"}</td><td>${
-    a.status === "pending" ? btn(a.email, "approve", "Approve") + " " + btn(a.email, "decline", "Decline", true) : btn(a.email, "remove", "Remove and delete data", true)}</td></tr>`).join("");
-  const reps = reports.map((r) => `<div class="card"><div class="mut">${esc(r.alias)} · ${esc(r.kind)} · ${day(r.at)}</div><pre>${esc(r.text)}</pre>
-    <form method="post"><input type="hidden" name="action" value="delete_report"><input type="hidden" name="id" value="${esc(r.id)}"><button class="ghost">Delete</button></form></div>`).join("");
-  return page("Admin", `<form method="post" style="float:right"><input type="hidden" name="action" value="signout"><button class="ghost">Sign out</button></form><h1>Admin</h1><h2>People</h2>${rows ? `<table><tr><th>Email</th><th>Tester name</th><th>Status</th><th>Asked</th><th>Agreed to terms</th><th></th></tr>${rows}</table>` : "<p>No requests yet.</p>"}
-  <h2>Feedback and reports</h2>${reps || "<p>Nothing yet.</p>"}`);
+       <input name="code" inputmode="numeric" autocomplete="one-time-code" required aria-label="Code" placeholder="123456"><p><button>Sign in</button></p></form>`}</div>`, ADMIN_CSS);
+
+  const pending = accounts.filter((a) => a.status === "pending"), testers = accounts.filter((a) => a.status !== "pending");
+  const current = testers.filter((a) => a.terms === TERMS_VERSION).length;
+  const perAlias = reports.reduce((m, r) => (m[r.alias] = (m[r.alias] || 0) + 1, m), {});
+  const fig = (href, n, label, hot) => `<a class="fig${hot ? " hot" : ""}" href="${href}"><b>${n}</b><span>${label}</span></a>`;
+
+  const reqs = pending.map((a) => `<div class="box req"><div><div class="em">${esc(a.email)}</div><div class="meta">Asked ${day(a.requested_at)} · <span class="alias">${esc(a.alias)}</span> · Terms ${termsPill(a)}</div></div>
+    <div class="acts">${post({ email: a.email, action: "approve" }, "Approve")}${post({ email: a.email, action: "decline" }, "Decline", "ghost")}</div></div>`).join("");
+  const rows = testers.map((a) => `<div class="row"><div><div class="em">${esc(a.email)}</div><div class="alias">${esc(a.alias)}</div></div>
+    <div class="when">${day(a.requested_at)}</div><div class="when">${perAlias[a.alias] || 0} sent</div><div>${termsPill(a)}</div>
+    <div><details><summary>Remove</summary><div class="confirm">Removes ${esc(a.email)} and deletes their feedback, reports and sign-ins. This can't be undone.<p style="margin:10px 0 0">${post({ email: a.email, action: "remove" }, "Remove and delete data", "bad sm")}</p></div></details></div></div>`).join("");
+  const reps = reports.map((r) => `<article class="box rep"><header><span class="pill${r.kind === "feedback" ? " ok" : ""}">${r.kind === "feedback" ? "Feedback" : "Usage report"}</span><span class="alias">${esc(r.alias)}</span><span class="when">${day(r.at)}</span>
+    ${post({ action: "delete_report", id: r.id }, "Delete", "ghost sm")}</header><pre>${esc(r.text)}</pre></article>`).join("");
+
+  return page("Admin", `<div class="top"><div><div class="kick">Logbook · Admin</div><h1>Admin</h1><p>Approve testers, check terms and read what they send.</p></div>
+  <div class="who">Signed in as admin ${post({ action: "signout" }, "Sign out", "ghost")}</div></div>
+  <div class="figs">${fig("#waiting", pending.length, pending.length === 1 ? "Request waiting for you" : "Requests waiting for you", pending.length > 0)}${fig("#testers", testers.length, testers.length === 1 ? "Approved tester" : "Approved testers")}
+  ${fig("#testers", `${current}<span style="display:inline;font-size:22px;color:var(--mut);margin:0"> / ${testers.length}</span>`, "On the current terms")}${fig("#reports", reports.length, "Feedback and reports")}</div>
+  <section id="waiting"><h2>Waiting for your decision</h2><p class="sub">Approving emails them the setup steps. Declining deletes the request.</p>${reqs || `<div class="box empty">Nothing waiting. New requests show up here and in your email.</div>`}</section>
+  <section id="testers"><h2>Testers</h2><p class="sub">Everyone you've approved, with the Terms version they agreed to.</p><div class="box rows">${rows ? `<div class="row head"><div>Tester</div><div>Asked</div><div>Sent</div><div>Terms</div><div></div></div>${rows}` : `<div class="empty">No testers yet.</div>`}</div></section>
+  <section id="reports"><h2>Feedback and reports</h2><p class="sub">Newest first. Testers only send these after they review and OK them.</p>${reps || `<div class="box empty">Nothing yet.</div>`}</section>`, ADMIN_CSS);
 }
