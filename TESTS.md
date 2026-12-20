@@ -145,3 +145,11 @@ Run in a fresh Claude chat with the updated skill. Use a test principal account 
 | N8 | "Draft my Friday brief" with a Private entry this week | Brief leaves the Private entry out and follows playbook entries |
 | N9 | "Draft my turnover brief" | One page with initiatives and status; no Private entries |
 | N10 | "Planning the QBR" with a QBR rhythm entry and a QBR lesson | Opens with the lesson |
+
+## Restore test (server database)
+Run with the Cloudflare API (D1 query, time_travel/bookmark, time_travel/restore). Repeat after schema changes, or every quarter.
+1. Get a Time Travel bookmark on the live database `logbook` for a time in the last 7 days. Pass: a bookmark comes back.
+2. Create a throwaway database. Copy the live schema and every row into it.
+3. Get its current bookmark, delete every row, then restore to that bookmark.
+4. Pass: every table's row count equals the live count. Delete the throwaway database.
+Last run 2026-12-20: passed (accounts 1, clients 1, tokens 11, other tables 0).
