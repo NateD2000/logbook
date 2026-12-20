@@ -57,6 +57,7 @@ this in the app's About panel.
 | `expect`, `confidence`, `checkOn` | string, 50-99, date | Decisions: expected outcome, how sure, when to check back (90 days if blank) |
 | `outcomeHit`, `outcome`, `outcomeAt` | `yes`/`partly`/`no`, string, ISO | Decisions: how it turned out (a state update, like done) |
 | `saidBy`, `verbatim` | string, string under 300 | Exact words and who said them |
+| `role` | string under 60 | The job behind `who` (CEO, Head of CX). Rules about the job are titled for the role so they outlive the person |
 | `cadence` | `weekly`...`yearly` | `rhythm`: how often it repeats (`due` = next one). `person`: keep-in-touch cadence |
 | `lastHeld`, `lastContact` | date, ISO | State updates: a rhythm event was held; the member reached out to a person |
 | `aar` | `{planned, happened, why, sustain, improve}` | Lessons: after action review, each under 500 |
