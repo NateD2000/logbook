@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { route, sweep } from "./src/index.js";
+import { route, sweep, handle } from "./src/index.js";
 import { privacyIssues } from "./src/tools.js";
 
 const db = new DatabaseSync(":memory:");
@@ -12,7 +12,7 @@ const D1 = { prepare: (sql) => ({ bind: (...a) => ({
   all: async () => ({ results: db.prepare(sql).all(...a) }),
   run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) }) }) };
 const mails = [];
-const env = { DB: D1, NOTIFY_TO: "admin@example.com", KV: { get: async () => "SKILL TEXT" }, EMAIL: { send: async (m) => mails.push(m) } };
+const env = { DB: D1, NOTIFY_TO: "admin@example.com", KV: { kv: new Map([["skill", "SKILL TEXT"]]), async get(k) { return this.kv.get(k) ?? null; }, async put(k, v) { this.kv.set(k, v); } }, EMAIL: { send: async (m) => mails.push(m) } };
 const O = "https://nateholmes.ai";
 const req = (path, init = {}) => route(new Request(O + path, init), env);
 const form = (o) => new URLSearchParams(o);
@@ -46,7 +46,7 @@ for (const p of ["/logbook", "/logbook/setup", "/logbook/privacy", "/logbook/ter
 // request access: the developer is told, the same answer for repeats
 let r = await req("/logbook", { method: "POST", body: form({ email: "Tess@Example.com", agree: "yes" }) });
 assert.match(await r.text(), /If your address is approved/);
-assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='tess@example.com'").get().terms, "2026-12-17", "agreement recorded");
+assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='tess@example.com'").get().terms, "2026-12-20", "agreement recorded");
 assert.ok(db.prepare("SELECT agreed_at FROM accounts WHERE email='tess@example.com'").get().agreed_at > 0);
 assert.equal(mails.at(-1).to, "admin@example.com");
 const n = mails.length;
@@ -179,6 +179,10 @@ c = await call("send_feedback", { text: "Setup was smooth.", confirm: true });
 assert.match(c.content[0].text, /Sent to the developer/);
 assert.match(mails.at(-1).text, /admin/);
 assert.doesNotMatch(mails.at(-1).text, /smooth/, "notice has no contents");
+const mailsBefore = mails.length; // a repeated Send within 10 minutes is not sent twice
+assert.match((await call("send_feedback", { text: "Setup was smooth.", confirm: true })).content[0].text, /Already sent/);
+assert.equal(mails.length, mailsBefore);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM reports WHERE text='Setup was smooth.'").get().n, 1);
 c = await call("send_usage_report", { week: "2026-W51", saved_by_type: { decision: 2, win: 5 }, topics: { Budget: 4 }, features_used: ["save"], confirm: true });
 assert.match(c.content[0].text, /decision under 3, win 5/);
 for (const bad of [{ week: "2026-W51", saved_by_type: { HR: 1 } }, { week: "2026-W51", topics: { Acme: 1 } }, { week: "2026-W51", entries: ["x"] }, { week: "Dec 17" }, { week: "2026-W51", comment: "Revenue fell 12%" }])
@@ -199,7 +203,7 @@ assert.match(mine, /Week 2026-W51/);
 // delete my data
 await call("delete_my_data", { all: true });
 assert.match((await call("show_my_data", {})).content[0].text, /Nothing you sent is stored/);
-assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-[\w-]+, approved.*agreed to Terms 2026-12-17/);
+assert.match((await call("show_my_data", {})).content[0].text, /Your account: tess@example.com, tester name tester-[\w-]+, approved.*agreed to Terms 2026-12-20/);
 
 // refresh works once; removing the account cuts access and deletes data
 const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
@@ -277,7 +281,7 @@ s = await start("google", "request");
 before = mails.length;
 await cb(s, await jwt(g(s, { email: "Vic@Example.com" })));
 assert.equal(db.prepare("SELECT status FROM accounts WHERE email='vic@example.com'").get().status, "pending");
-assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='vic@example.com'").get().terms, "2026-12-17", "Continue-with request records agreement");
+assert.equal(db.prepare("SELECT terms FROM accounts WHERE email='vic@example.com'").get().terms, "2026-12-20", "Continue-with request records agreement");
 assert.equal(mails.length, before + 1);
 
 // connector sign-in with Microsoft: approved address gets a code for Claude, unapproved is refused
@@ -379,5 +383,29 @@ assert.match((await zcall("delete_my_data", { everything: true })).content[0].te
 for (const [tbl, col, v] of [["accounts", "email", "zed@example.com"], ["tokens", "alias", "tester-zed"], ["reports", "alias", "tester-zed"], ["sso", "nonce", "zed@example.com"], ["sends", "email", "zed@example.com"]])
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${tbl} WHERE ${col}=?`).get(v).n, 0, `${tbl} cleared`);
 assert.equal((await req("/logbook/mcp", { method: "POST", headers: { Authorization: "Bearer zedtoken" }, body: "{}" })).status, 401, "access ends");
+
+// hardening: body size limit, unreadable forms, unexpected errors, rate limits
+const H = (path, init = {}, e = env) => handle(new Request(O + path, init), e);
+r0 = await H("/logbook", { method: "POST", headers: { "Content-Length": String(70000) }, body: "x" });
+assert.equal(r0.status, 413); assert.match(await r0.text(), /too large/i);
+r0 = await H("/logbook", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" });
+assert.equal(r0.status, 400); assert.match(await r0.text(), /didn&#39;t come through|didn't come through/);
+r0 = await H("/logbook/token", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "x" });
+assert.equal(r0.status, 400); assert.equal((await r0.json()).error, "invalid_request");
+const broken = { ...env, DB: { prepare: () => { throw new Error("db down"); } } }, mailsAt = mails.length, origErr = console.error;
+console.error = () => {};
+r0 = await H("/logbook", { headers: { Cookie: "lb_admin=x" } }, broken);
+assert.equal(r0.status, 500); assert.match(await r0.text(), /on our side/);
+await H("/logbook", { headers: { Cookie: "lb_admin=x" } }, broken);
+console.error = origErr;
+assert.equal(mails.length, mailsAt + 1, "one error email an hour"); assert.equal(mails.at(-1).subject, "Logbook error");
+let codes = [];
+for (let i = 0; i < 11; i++) codes.push((await H("/logbook", { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.9" }, body: form({ email: `flood${i}@example.com`, agree: "yes" }) })).status);
+assert.deepEqual([codes[9], codes[10]], [200, 429], "access requests limited per address");
+assert.equal((await H("/logbook", { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.10" }, body: form({ email: "other@example.com", agree: "yes" }) })).status, 200, "other addresses unaffected");
+assert.equal(db.prepare("SELECT COUNT(*) n FROM sends WHERE email LIKE '%203.0.113%'").get().n, 0, "addresses stored only as hashes");
+r0 = await H("/logbook/copy.js"); assert.match(await r0.text(), /data-busy|dataset.busy/, "double-submit guard ships");
+assert.match(await (await H("/logbook/privacy")).text(), /<script src="\/logbook\/copy\.js"/, "guard on every page");
+await sweep(env); assert.equal(db.prepare("SELECT COUNT(*) n FROM sends WHERE at < ?").get(Math.floor(Date.now() / 1000) - 86400).n, 0);
 
 console.log("logbook site and connector: all checks pass");

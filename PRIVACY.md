@@ -12,6 +12,7 @@ Logbook entries, chats, names of people, companies or projects, tags, files, or 
 | Sign-in links and tokens, as SHA-256 hashes only (with the email while a link is unused) | Keep the member signed in | Links 15 min; access 1 hour; refresh 30 days, one use each |
 | With Google, Microsoft, Claude or LinkedIn sign-in: only the verified email they return (scope `openid email`) | Match the member to their approved address | Not kept beyond the email above |
 | Times sign-in links were sent | Limit to 5 links an hour | 24 hours |
+| A count of recent requests per network address, keyed by a SHA-256 hash, never the address | Rate limits on access requests, sign-in starts, connector registration and sends | 24 hours |
 | Feedback and weekly usage reports the member chose to send, under their tester name | Improve the Logbook | Until the member deletes them, at most 365 days |
 
 ## Checks

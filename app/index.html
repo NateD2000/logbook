@@ -591,8 +591,9 @@ function openEntry(prefill = {}, supersedes = null) {
 }
 $('newBtn').addEventListener('click', () => openEntry());
 $('entryCancel').addEventListener('click', () => $('entryDlg').close());
-$('entryForm').addEventListener('submit', async ev => {
-  ev.preventDefault();
+// Ignores a second submit while the first is still saving, so a double click can't save twice.
+const once = fn => async ev => { ev.preventDefault(); const f = ev.currentTarget; if (f.dataset.busy) return; f.dataset.busy = '1'; f.setAttribute('aria-busy', 'true'); try { await fn(ev); } finally { delete f.dataset.busy; f.removeAttribute('aria-busy'); } };
+$('entryForm').addEventListener('submit', once(async ev => {
   const f = {type: $('fType').value, title: $('fTitle').value, who: $('fWho').value, due: $('fDue').value, detail: $('fDetail').value, tags: $('fTags').value, ...readExtra()};
   if (f.type === 'decision' && f.expect.trim() && !f.checkOn) f.checkOn = addDays(today(), 90);
   if (!editing && !conflictOk) { const c = conflictsFor({...f, tags: autoTag(f)}, entries); if (c.length) return showConflict(c); }
@@ -604,7 +605,7 @@ $('entryForm').addEventListener('submit', async ev => {
     if (viewing) $('viewDlg').close();
     flash(team ? 'Saved to the Team Logbook' : 'Saved to your Logbook');
   } catch (err) { $('entryStatus').textContent = 'Not saved: ' + (err.message || err); }
-});
+}));
 
 // ---------- view dialog ----------
 function chain(e) {
@@ -1526,14 +1527,15 @@ function enterTeam(owner, cfg) {
 }
 $('reqBtn').addEventListener('click', () => { $('rStatus').textContent = ''; renderMine(); $('reqDlg').showModal(); });
 $('rCancel').addEventListener('click', () => $('reqDlg').close());
-$('reqForm').addEventListener('submit', async ev => {
-  ev.preventDefault(); if (!myId) { $('rStatus').textContent = 'Sign in to send a request.'; return; }
+$('reqForm').addEventListener('submit', once(async () => {
+  if (!myId) { $('rStatus').textContent = 'Sign in to send a request.'; return; }
+  $('rStatus').textContent = 'Sending…';
   try {
     const ref = db.doc('requests/' + myId), snap = await ref.get();
     await ref.set({items: addRequest(snap.exists ? snap.data().items : [], {kind: $('rKind').value, subject: $('rSubject').value, note: $('rNote').value}, new Date().toISOString())});
     $('rSubject').value = ''; $('rNote').value = ''; $('rStatus').textContent = 'Sent. An owner will decide.';
   } catch (err) { $('rStatus').textContent = 'Not sent: ' + (err.message || err); }
-});
+}));
 function enterShared(uid) {
   readOnly = true;
   for (const id of ['newBtn', 'setBtn']) $(id).hidden = true;
