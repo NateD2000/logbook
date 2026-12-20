@@ -15,10 +15,10 @@ The app's entries live in each member's own Claude artifact storage, run by Anth
 | 7 | Empty states | Done | Admin (nothing waiting, no testers, no reports); app list, map, patterns, tidy, weekly review, shared view |
 | 8 | Real 404 page | Done | Unknown `/logbook/*` paths get a branded 404 with a link home |
 | 9 | Database backups | Done | D1 Time Travel is always on: restore to any minute in the last 7 days (Free) or 30 days (Paid). App: members export from the app; storage is Anthropic's |
-| 10 | Tested restore | See `TESTS.md`, "Restore test" | Export of the live database imported into a throwaway database, row counts compared, throwaway deleted |
+| 10 | Tested restore | Passed 2026-12-20 | Live data copied into a throwaway D1 database, all rows deleted, Time Travel restore to the earlier bookmark, every table's row count matched live, throwaway deleted. Live database also returned a bookmark from 2 days back. Steps in `TESTS.md`, "Restore test" |
 | 11 | Secrets in environment variables | Done | `NOTIFY_TO`, `CLAUDE_CLIENT_SECRET`, `LINKEDIN_CLIENT_SECRET` are Worker secrets. Client IDs are public by design. No secret is in the repo |
 | 12 | Separate dev and live databases | Done for code, not for a staging site | Tests run on an in-memory database (`node mcp/test.mjs`); app tests on mock storage and the "Logbook (test)" artifacts. There's no staging Worker |
-| 13 | Searchable logs | Done once deployed | Workers Logs on (`observability` in `wrangler.jsonc`), 7 days, searchable in Cloudflare Observability. Errors log as JSON with path and method, never bodies |
+| 13 | Searchable logs | Done | Workers Logs on (`observability` in `wrangler.jsonc`), 7 days, searchable in Cloudflare Observability. Query strings are redacted, because sign-in links carry tokens there. Errors log as JSON with path and method, never bodies |
 | 14 | Uptime alerts | Needs an outside checker | Cloudflare Health Checks need a Pro plan. Use a free external monitor on `https://nateholmes.ai/logbook` |
 | 15 | Error tracking | Done | Unexpected errors are logged and email the developer, at most once an hour (`alertAdmin`) |
 | 16 | Upload size limits | Done | Requests over 64 KB answer 413. App logo: files over 5 MB refused, stored logo capped at 200 KB after resizing |
