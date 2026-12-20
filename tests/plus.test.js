@@ -1,7 +1,7 @@
 // Unit tests for check-backs, conflicts at save, battle rhythm, keep-in-touch, ledger, tidy, since and the meeting inbox. Run: node tests/plus.test.js
 const s=require('fs').readFileSync(require('path').join(__dirname,'..','app','index.html'),'utf8');
 const blk=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b));
-eval(blk('// REVIEW-START','// REVIEW-END')+blk('// PLUS-START','// PLUS-END')+';global.P={extras,conflictsFor,checksDue,calibration,nextDue,lessonsFor,comingUp,quietPeople,ledger,tidyQueue,sinceDigest,cleanInbox,fromProposal}');
+eval(blk('// REVIEW-START','// REVIEW-END')+blk('// PLUS-START','// PLUS-END')+';global.P={extras,conflictsFor,checksDue,calibration,nextDue,lessonsFor,comingUp,quietPeople,ledger,tidyQueue,sinceDigest,cleanInbox,fromProposal,cleanLinks,related,needsRecheck,suggestHubs,relFor}');
 const a=require('assert'),now=new Date(2026,11,20,10),d=n=>new Date(now.getTime()-n*864e5).toISOString();
 let i=0,n=0;const E=(type,title,x={})=>({id:'LB-'+String(++i).padStart(4,'0'),type,title,status:'active',tags:[],createdAt:d(1),...x});
 const ok=(c,m)=>{a.ok(c,m);n++},eq=(x,y,m)=>{a.deepStrictEqual(x,y,m);n++};
@@ -50,4 +50,23 @@ eq([fp.source,fp.sourceUrl,fp.surface],['Staff (Zoom), 2026-12-18','https://zoom
 eq(P.cleanInbox(Array.from({length:130},(_,k)=>({pid:'p'+k,title:'t'}))).length,100,'capped');
 eq(P.extras({role:'  CEO '+'x'.repeat(99)}).role.length,60,'role capped');eq(P.extras({role:'  '}),{},'blank role dropped');
 eq(P.fromProposal(P.cleanInbox([{pid:'r',title:'t',who:'Dan',role:'CEO'}])[0]).role,'CEO','role kept from sweep');
+// links: clean, follow replace chain, related both ways, change flags, suggestions
+eq(P.cleanLinks([{to:'LB-0002',rel:'about'},{to:'LB-0002',rel:'refines'},{to:'LB-0001',rel:'about'},{to:'x',rel:'about'},{to:'LB-0003',rel:'bogus'},{to:'LB-0004',rel:'dependsOn',extra:1}],'LB-0001'),[{to:'LB-0002',rel:'about'},{to:'LB-0004',rel:'dependsOn'}]);
+eq(P.cleanLinks(Array.from({length:12},(_,k)=>({to:'LB-01'+String(k).padStart(2,'0'),rel:'about'}))).length,8,'capped');eq(P.cleanLinks('junk'),[]);
+i=100;const staff=E('rhythm','Weekly staff meeting',{cadence:'weekly',tags:['staff']}),defOld=E('definition','Active customer: paid in 90 days',{status:'superseded',createdAt:d(30)}),
+ def=E('definition','Active customer: paid in 60 days',{supersedes:defOld.id,createdAt:d(1)});defOld.supersededBy=def.id;
+const pref=E('guidance','No phones in staff meeting',{links:[{to:staff.id,rel:'about'}]}),ceo=E('guidance','CEO may take calls in staff',{role:'CEO',links:[{to:pref.id,rel:'refines'},{to:staff.id,rel:'about'}]}),
+ m=E('metric','Active customers: 412',{links:[{to:defOld.id,rel:'dependsOn'}],reviewedAt:d(10)}),m2=E('metric','Churn: 3%',{links:[{to:def.id,rel:'dependsOn'}],reviewedAt:d(0)}),
+ gone=E('guidance','Old agenda rule',{status:'superseded',links:[{to:staff.id,rel:'about'}]}),K=[staff,defOld,def,pref,ceo,m,m2,gone];
+eq(P.related(staff,K).map(r=>[r.e.title,r.rel,r.dir]),[['No phones in staff meeting','about','in'],['CEO may take calls in staff','about','in']],'replaced entries left out');
+eq(P.related(pref,K).map(r=>[r.e.title,r.dir]),[['Weekly staff meeting','out'],['CEO may take calls in staff','in']]);
+eq(P.related(def,K).map(r=>r.e.title),['Active customers: 412','Churn: 3%'],'links to the old version land on the new one');
+eq(P.related(m,K).map(r=>r.e.title),['Active customer: paid in 60 days']);
+eq(P.needsRecheck(K).map(r=>[r.e.title,r.on.title]),[['Active customers: 412','Active customer: paid in 60 days']],'checked after the change is fine');
+eq(P.suggestHubs({type:'guidance',title:'Staff meeting starts on time',tags:[]},K).map(o=>o.title),['Weekly staff meeting']);
+eq(P.suggestHubs({type:'guidance',title:'Staff meeting starts on time',links:[{to:staff.id,rel:'about'}]},K).length,0,'already linked');
+eq(P.suggestHubs({type:'note',title:'Lunch order'},K).length,0,'nothing weak');
+eq(P.suggestHubs({type:'metric',title:'Active customer growth: 4%'},K).map(o=>o.title),['Active customer: paid in 60 days','Active customers: 412'],'definition first, then the related metric');
+eq(P.relFor({type:'metric'},def),'dependsOn');eq(P.relFor({type:'guidance'},staff),'about');eq(P.relFor({type:'decision'},{type:'decision'}),'refines');
+eq(P.cleanInbox([{pid:'l',title:'t',links:[{to:'LB-0001',rel:'about'},{to:'bad',rel:'about'}]}])[0].links,[{to:'LB-0001',rel:'about'}]);
 console.log('plus ok: '+n+' checks');
