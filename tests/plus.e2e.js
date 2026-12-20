@@ -60,6 +60,10 @@ function mock({entries, store: extra}) {
   await p.click('#entryConflict button:text-is("Save as a change to this")'); await p.waitForTimeout(200);
   const lifted = (await all()).find(e => e.title === 'Hiring freeze lifted');
   eq([lifted.supersedes, lifted.role, lifted.expect, lifted.confidence, lifted.checkOn], ['LB-0002', 'CEO', 'Two hires by March', 70, day(90)]);
+  // Double submit: two quick Saves make one entry.
+  await p.click('#newBtn'); await p.selectOption('#fType', 'note'); await p.fill('#fTitle', 'Double click test');
+  await p.evaluate(() => { const f = document.getElementById('entryForm'); f.requestSubmit(); f.requestSubmit(); }); await p.waitForTimeout(200);
+  eq((await all()).filter(e => e.title === 'Double click test').length, 1, 'double submit saves once');
   // Battle rhythm: lessons show, Held it moves the date a quarter on.
   await p.click('.item .open >> text=Quarterly board meeting');
   ok(await p.$eval('#viewExtra', x => x.textContent.includes('Send the board pre-read 48 hours out')), 'lesson linked to the event');

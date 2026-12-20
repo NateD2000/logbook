@@ -4,8 +4,8 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 const SOURCE = "https://github.com/NateD2000/logbook";
 const CONNECTOR = "https://nateholmes.ai/logbook/mcp";
 export const CONTACT = "logbook@nateholmes.ai";
-const UPDATED = "December 17, 2026";
-export const TERMS_VERSION = "2026-12-17"; // change with UPDATED; stored with each agreement
+const UPDATED = "December 20, 2026";
+export const TERMS_VERSION = "2026-12-20"; // change with UPDATED; stored with each agreement
 const mailto = `<a href="mailto:${CONTACT}">${CONTACT}</a>`;
 
 // Placeholder in the nav; the router swaps in ADMIN_LINK when the admin is signed in.
@@ -33,7 +33,7 @@ button.ghost{background:transparent;color:var(--mut);border:1px solid #2c4560}bu
 td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #22384f;vertical-align:top}pre{white-space:pre-wrap;margin:0;font:13px/1.45 ui-monospace,monospace}
 :focus-visible{outline:3px solid var(--ac);outline-offset:3px}${css}
 </style></head><body>${bar ? header(title) : ""}<main>
-${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main></body></html>`;
+${body}<p class="mut" style="margin-top:40px">An unofficial test run by an independent developer, provided as is with no warranty. Not made, endorsed or supported by Anthropic. Claude is a trademark of Anthropic. <a href="/logbook/terms">Terms</a> · <a href="/logbook/privacy">Privacy</a> · Open source under GPL-3.0.</p></main><script src="/logbook/copy.js" defer></script></body></html>`;
 
 // "Continue with ..." links. sso = [{ id, name }] for the providers that are turned on.
 const LOGOS = {
@@ -107,14 +107,14 @@ export const setup = () => page("Set up", `
 <h2>Feedback and your data</h2>
 <p>Each button opens Claude with the request filled in. Nothing is sent until you press send, and Claude shows you the exact text first.</p>
 <div class="go"><a class="btn alt" href="${ask("Send Logbook feedback")}" target="_blank" rel="noopener">Send feedback</a><a class="btn alt" href="${ask("Show my Logbook data")}" target="_blank" rel="noopener">Show my data</a><a class="btn alt" href="${ask("Delete all my Logbook data")}" target="_blank" rel="noopener">Delete all my data</a></div>
-<p class="tip">Deleting removes everything the server holds and ends your access. To wipe the Logbook itself, open it, then <b>Settings</b>, <b>Delete all my data</b>.</p>
-<script src="/logbook/copy.js" defer></script>`, SETUP_CSS);
+<p class="tip">Deleting removes everything the server holds and ends your access. To wipe the Logbook itself, open it, then <b>Settings</b>, <b>Delete all my data</b>.</p>`, SETUP_CSS);
 
 const KEPT = `<table><tr><th>What</th><th>Why</th><th>How long</th></tr>
 <tr><td>Your email address, a random tester name, whether you're approved, and which version of the Terms you agreed to and when</td><td>To let you sign in, and to record your agreement</td><td>Until you or the developer remove your access. Requests not decided within 90 days are deleted</td></tr>
 <tr><td>Sign-in links and session tokens, stored only as one-way hashes, with your email while a link is unused</td><td>To keep you signed in</td><td>Links 15 minutes. Tokens 1 hour, refresh 30 days</td></tr>
 <tr><td>If you sign in with Google, Microsoft, Claude or LinkedIn: only your verified email address from them. No profile, contacts or other data is requested</td><td>To match you to your approved address</td><td>Not stored beyond your email above</td></tr>
 <tr><td>The times sign-in links were sent to your address</td><td>To limit links to 5 an hour</td><td>24 hours</td></tr>
+<tr><td>A count of recent requests from your network address, stored only as a one-way hash, never the address itself</td><td>To limit access requests, sign-in starts and sends, so the service can't be flooded</td><td>24 hours</td></tr>
 <tr><td>Feedback and weekly usage reports <b>you chose to send</b>, word for word, under your random tester name</td><td>So the developer can improve the Logbook</td><td>Until you delete them, at most 365 days</td></tr></table>`;
 
 export const privacy = () => page("Privacy", `
@@ -143,7 +143,7 @@ export const privacy = () => page("Privacy", `
 // The complete list of what the server holds. Keep it in step with schema.sql and tools.js (reportText, feedbackText).
 export const SERVER_HOLDS = [
   "Access record: email address, a random tester name, approval status, request and approval dates, and the Terms version agreed to and when.",
-  "Sign-in security: one-time sign-in links and session tokens, stored only as one-way hashes and expiring within 15 minutes to 30 days, plus the times links were sent (kept 24 hours, for rate limits).",
+  "Sign-in security: one-time sign-in links and session tokens, stored only as one-way hashes and expiring within 15 minutes to 30 days, plus the times links were sent and one-way hashes of recent requesters' network addresses (kept 24 hours, for rate limits).",
   "Weekly usage report, only if the user chooses to send one: the week; how many entries were saved of each kind (commitment, decision, deadline and so on); counts by generic topic from a fixed list of 9 (Hiring, Budget, Operations, Strategy, Board, Customers, Projects, Communications, Other); which app features were used, worked or had trouble, from a fixed list; an error count; and an optional short comment. Counts of 1 or 2 show as \"under 3\". Kept at most 365 days.",
   "Feedback, only if the user chooses to send it: the words they typed, after Claude and the server have checked them. Kept at most 365 days.",
 ];
@@ -290,5 +290,9 @@ export function adminPage({ step, email = "", error = "", accounts = [], reports
   <section id="reports"><h2>Feedback and reports</h2><p class="sub">Newest first. Testers only send these after they review and OK them.</p>${reps || `<div class="box empty">Nothing yet.</div>`}</section></div></div>`, ADMIN_CSS + SHELL_CSS, false);
 }
 
-// Copy buttons on the setup page. Served from /logbook/copy.js; the CSP allows that one script and nothing else.
-export const COPY_JS = `document.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(()=>{const t=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=t,1500)})});`;
+// The site's one script, served from /logbook/copy.js (the CSP allows it and nothing else): copy buttons, and
+// a "Working…" state that ignores a second submit, so a double click can't send a form twice.
+// Buttons aren't disabled, so the clicked button's name and value still go with the form.
+export const COPY_JS = `document.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(()=>{const t=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=t,1500)})});
+document.addEventListener("submit",e=>{const f=e.target;if(f.dataset.busy){e.preventDefault();return}f.dataset.busy="1";f.setAttribute("aria-busy","true");const b=e.submitter;if(b&&!b.value){b.dataset.label=b.textContent;b.textContent="Working…"}if(b)b.style.opacity=".6"});
+addEventListener("pageshow",()=>{for(const f of document.querySelectorAll("form[data-busy]")){delete f.dataset.busy;f.removeAttribute("aria-busy");for(const b of f.querySelectorAll("button")){b.style.opacity="";if(b.dataset.label){b.textContent=b.dataset.label;delete b.dataset.label}}}});`;

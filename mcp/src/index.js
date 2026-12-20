@@ -23,9 +23,32 @@ const cleanEmail = (e) => { const v = String(e || "").trim().toLowerCase(); retu
 const one = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first();
 const all = async (env, sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results;
 const run = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+const MAX_BODY = 64 * 1024, OUTSIDE_TIMEOUT = 8000;
+
+// A form or JSON body that can't be read is the sender's mistake: answer 400 in plain words, not 500.
+class BadInput extends Error {}
+const formOf = (request) => request.formData().catch(() => { throw new BadInput("That form didn't come through. Go back and try again."); });
+
+// Counts hits per key in a sliding window, reusing the sends table (swept after a day). IPs are stored only as hashes.
+async function limited(env, key, max, windowSec) {
+  const n = (await one(env, "SELECT COUNT(*) n FROM sends WHERE email=? AND at>?", key, now() - windowSec)).n;
+  if (n >= max) return true;
+  await run(env, "INSERT INTO sends(email,at) VALUES(?,?)", key, now());
+  return false;
+}
+// Keyed with a Worker secret, so the database alone can't be used to guess the address back.
+const ipKey = async (request, env, what) => `ip:${what}:${(await sha(`${env.NOTIFY_TO}|${request.headers.get("CF-Connecting-IP") || "none"}`)).slice(0, 32)}`;
+const tooMany = (wantsJson) => wantsJson
+  ? json({ error: "rate_limited", error_description: "Too many requests. Wait a few minutes and try again." }, 429, { "Retry-After": "600" })
+  : html(page("Slow down", `<h1>Too many tries</h1><p>Wait a few minutes, then try again.</p><p><a href="${BASE}">Logbook home</a></p>`), 429, { "Retry-After": "600" });
+
+// Outside calls (sign-in providers) get a time limit, and safe reads get one retry.
+const withTimeout = (fetcher, url, init = {}) => fetcher(url, { ...init, signal: AbortSignal.timeout(OUTSIDE_TIMEOUT) });
 
 async function mail(env, to, subject, text) {
-  await env.EMAIL.send({ to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook" }, subject, text });
+  const msg = { to, from: { email: "logbook@notify.nateholmes.ai", name: "Logbook" }, subject, text };
+  try { await env.EMAIL.send(msg); }
+  catch { await new Promise((r) => setTimeout(r, 500)); await env.EMAIL.send(msg); } // one retry; a second failure reaches the error page and the log
 }
 
 // ---- emailed magic links (testers and admin) -------------------------------------
@@ -91,7 +114,7 @@ async function magic(request, env, url) {
 <p class="mut">Didn't ask to sign in? Close this page. Nothing happens.</p>`));
   }
   if (foreign(request)) return linkFail("Refused.");
-  const f = await request.formData();
+  const f = await formOf(request);
   const h = await sha(String(f.get("t") || ""));
   const row = await one(env, "SELECT * FROM sso WHERE state=? AND provider='email'", h);
   if (!row || row.expires < now()) return linkFail("That link expired or was already used. Ask for a new one.");
@@ -120,6 +143,7 @@ const serverMeta = () => ({ issuer: ISSUER, authorization_endpoint: ISSUER + "/a
   response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
 
 async function register(request, env) {
+  if (await limited(env, await ipKey(request, env, "register"), 60, 3600)) return tooMany(true); // Claude registers from shared servers, so the limit is generous
   const body = await request.json().catch(() => ({}));
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
   if (!uris.length || !uris.every(redirectOk)) return json({ error: "invalid_redirect_uri", error_description: "Only Claude may sign in here." }, 400);
@@ -142,7 +166,7 @@ async function authorize(request, env, url) {
   if (bad) return html(page("Sign in", `<p>${esc(bad)}</p>`), 400);
   const sso = enabled(env), qs = q.toString();
   if (request.method !== "POST") return html(signin({ step: "email", sso, q: qs }));
-  const f = await request.formData();
+  const f = await formOf(request);
   const email = cleanEmail(f.get("email"));
   if (!email) return html(signin({ step: "email", error: "Enter a valid email.", sso, q: qs }));
   const acct = await one(env, "SELECT * FROM accounts WHERE email=?", email);
@@ -171,7 +195,7 @@ async function issue(env, alias, clientId) {
 }
 
 async function token(request, env) {
-  const f = await request.formData();
+  const f = await formOf(request);
   const gt = f.get("grant_type");
   if (gt === "authorization_code") {
     const h = await sha(f.get("code") || "");
@@ -239,6 +263,9 @@ async function callTool(name, a, env, alias) {
   if (!build) throw new Error(`unknown tool ${name}`);
   const msg = build(a || {});
   if (a.confirm !== true) return `NOT SENT YET. ${SHOW_FIRST}\n\n---\n${msg.text}\n---`;
+  const dup = await one(env, "SELECT id FROM reports WHERE alias=? AND text=? AND at>?", alias, msg.text, now() - 600);
+  if (dup) return `Already sent (item ${dup.id}). Nothing new was sent.`; // a repeated Send in the same 10 minutes
+  if (await limited(env, "sent:" + alias, 20, 86400)) throw new Error("you've sent 20 items today, the daily limit. Try again tomorrow");
   const id = rand(6);
   await run(env, "INSERT INTO reports(id,alias,kind,text,free,at) VALUES(?,?,?,?,?,?)", id, alias, msg.kind, msg.text, msg.free || "", now());
   await mail(env, env.NOTIFY_TO, `New Logbook ${msg.kind}`, `A tester sent ${msg.kind === "feedback" ? "feedback" : "a weekly usage report"}. Read it at ${ISSUER}/admin`);
@@ -247,7 +274,8 @@ async function callTool(name, a, env, alias) {
 
 // ---- public pages and access requests ------------------------------------------------
 async function requestAccess(request, env) {
-  const f = await request.formData();
+  if (await limited(env, await ipKey(request, env, "request"), 10, 3600)) return tooMany(false);
+  const f = await formOf(request);
   const email = cleanEmail(f.get("email"));
   if (!email) return html(home({ error: "Enter a valid email.", sso: enabled(env) }), 400);
   if (f.get("agree") !== "yes") return html(home({ error: "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.", sso: enabled(env) }), 400);
@@ -271,10 +299,11 @@ async function addRequest(env, email) {
 // ---- Continue with Google / Microsoft / Claude / LinkedIn (see sso.js) -------------------------------------
 const SSO_TTL = 600, SSO_PURPOSES = ["admin", "request", "signin"];
 
-async function ssoStart(env, url) {
+async function ssoStart(request, env, url) {
   const provider = url.searchParams.get("provider"), purpose = url.searchParams.get("purpose");
   const p = PROVIDERS[provider];
   if (!p || !env[p.env] || !SSO_PURPOSES.includes(purpose)) return html(page("Sign in", "<p>That sign-in option isn't available.</p>"), 400);
+  if (await limited(env, await ipKey(request, env, "sso"), 30, 3600)) return tooMany(false);
   const ctx = purpose === "signin" ? String(url.searchParams.get("q") || "") : "";
   if (purpose === "signin") { const bad = await checkAuthorize(env, new URLSearchParams(ctx)); if (bad) return html(page("Sign in", `<p>${esc(bad)}</p>`), 400); }
   const state = rand(), nonce = rand(), browser = rand();
@@ -291,7 +320,7 @@ async function ssoStart(env, url) {
 
 async function ssoCallback(request, env) {
   const fail = (msg) => html(page("Sign in", `<p>${esc(msg)}</p><p><a href="${BASE}">Logbook home</a></p>`), 400);
-  const f = request.method === "POST" ? await request.formData() : new URL(request.url).searchParams;
+  const f = request.method === "POST" ? await formOf(request) : new URL(request.url).searchParams;
   const h = await sha(String(f.get("state") || ""));
   const row = await one(env, "SELECT * FROM sso WHERE state=?", h);
   await run(env, "DELETE FROM sso WHERE state=?", h); // one use only
@@ -307,12 +336,12 @@ async function ssoCallback(request, env) {
     if (p.token) { // code flow: check the issuer where the provider sends one, then trade the code for the id_token
       if (request.method !== "GET" || (p.issuer && f.get("iss") !== p.issuer)) throw new Error("wrong flow");
       const grant = { grant_type: "authorization_code", code: f.get("code"), ...(p.pkce ? { code_verifier: c[1] } : {}), redirect_uri: ISSUER + "/sso/callback", client_id: env[p.env], client_secret: env[p.secret] };
-      const res = await fetcher(p.token, p.form ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(grant).toString() }
+      const res = await withTimeout(fetcher, p.token, p.form ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(grant).toString() }
         : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(grant) });
       if (!res.ok) throw new Error("token exchange failed");
       idToken = (await res.json()).id_token;
     } else if (request.method !== "POST") throw new Error("wrong flow");
-    claims = await verifyIdToken(idToken, row.provider, env[p.env], fetcher);
+    claims = await verifyIdToken(idToken, row.provider, env[p.env], (u) => withTimeout(fetcher, u).catch(() => withTimeout(fetcher, u)));
   } catch { return fail("We couldn't verify that sign-in. Start again."); }
   if (claims.nonce ? (await sha(claims.nonce)) !== row.nonce : !p.nonceOptional) return fail("We couldn't verify that sign-in. Start again.");
   const email = cleanEmail(p.email(claims));
@@ -379,7 +408,7 @@ async function decide(env, email, act) {
 async function approveLink(request, env, url) {
   if (foreign(request)) return html(page("Approve", "<p>Refused.</p>"), 403);
   const isPost = request.method === "POST";
-  const f = isPost ? await request.formData() : null;
+  const f = isPost ? await formOf(request) : null;
   const t = String((isPost ? f.get("t") : url.searchParams.get("t")) || "");
   const row = t && (await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='approve'", await sha(t)));
   if (!row || row.expires < now()) return html(page("Approve", `<p>This link has expired or was already used. Use <a href="${BASE}/admin">Admin</a>.</p>`), 410);
@@ -393,7 +422,7 @@ async function approveLink(request, env, url) {
 async function admin(request, env, url) {
   const isPost = request.method === "POST";
   if (foreign(request)) return html(page("Admin", "<p>Refused.</p>"), 403);
-  const f = isPost ? await request.formData() : null;
+  const f = isPost ? await formOf(request) : null;
   if (!(await adminSession(request, env))) {
     if (!isPost) return html(adminPage({ step: "email", sso: enabled(env) }));
     const email = cleanEmail(f.get("email"));
@@ -434,6 +463,7 @@ export async function sweep(env) {
   await run(env, "DELETE FROM sends WHERE at<?", now() - 86400);
 }
 
+export { handle };
 export async function route(request, env) {
   const url = new URL(request.url);
   const p = url.pathname.replace(/\/$/, "") || "/";
@@ -455,12 +485,34 @@ export async function route(request, env) {
   if (p === `${BASE}/approve`) return approveLink(request, env, url);
   if (p === `${BASE}/magic`) return magic(request, env, url);
   if (p === `${BASE}/magic/wait`) return magicWait(request, env);
-  if (p === `${BASE}/sso/start`) return ssoStart(env, url);
+  if (p === `${BASE}/sso/start`) return ssoStart(request, env, url);
   if (p === `${BASE}/sso/callback`) return ssoCallback(request, env);
   return pub(page("Not found", "<p>Nothing here. <a href=\"/logbook\">Logbook home</a></p>"), 404);
 }
 
+// Every request: size limit, then a readable answer and a searchable log line for anything unexpected.
+async function handle(request, env) {
+  const path = new URL(request.url).pathname, api = /\/(mcp|token|register)$|well-known/.test(path);
+  if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY) // shortcut: trusts Content-Length; chunked bodies fall back to Cloudflare's own limit
+    return api ? json({ error: "too_large", error_description: "That request is too large." }, 413) : html(page("Too large", "<h1>That was too large</h1><p>Keep it under 64 KB and try again.</p>"), 413);
+  try { return await route(request, env); }
+  catch (e) {
+    if (e instanceof BadInput) return api ? json({ error: "invalid_request", error_description: e.message }, 400) : html(page("Try again", `<h1>Try again</h1><p>${esc(e.message)}</p>`), 400);
+    console.error(JSON.stringify({ level: "error", path, method: request.method, error: String(e && e.stack || e) }));
+    await alertAdmin(env, path, e).catch(() => {});
+    return api ? json({ error: "server_error", error_description: "Something went wrong on our side. Try again in a minute." }, 500)
+      : html(page("Something went wrong", `<h1>Something went wrong</h1><p>It's on our side, not yours, and the developer has been told. Try again in a minute.</p><p><a href="${BASE}">Logbook home</a></p>`), 500);
+  }
+}
+
+// Emails the developer about an unexpected error, at most once an hour. Paths only: no request bodies or personal data.
+async function alertAdmin(env, path, e) {
+  if (await env.KV.get("alert:error")) return;
+  await env.KV.put("alert:error", "1", { expirationTtl: 3600 });
+  await mail(env, env.NOTIFY_TO, "Logbook error", `An unexpected error on ${path}: ${String(e && e.message || e).slice(0, 300)}\n\nSearch Workers Logs for logbook-mcp for the details. Further errors this hour are logged but not emailed.`);
+}
+
 export default {
-  fetch: (request, env) => route(request, env),
+  fetch: (request, env) => handle(request, env),
   scheduled: (_event, env, ctx) => ctx.waitUntil(sweep(env)),
 };
