@@ -5,7 +5,7 @@ const SITE = "https://nateholmes.ai/logbook";
 const CHECKS = [
   ["home page", SITE, (r, t) => r.status === 200 && t.includes("Logbook")],
   ["sign-in metadata", "https://nateholmes.ai/.well-known/oauth-authorization-server/logbook", (r, t) => r.status === 200 && t.includes('"issuer"')],
-  ["database", `${SITE}/authorize?client_id=uptime-check`, (r, t) => r.status === 400 && t.includes("isn't valid")], // this path reads D1
+  ["database", `${SITE}/authorize?client_id=uptime-check`, (r, t) => r.status === 400 && t.includes("sign-in link")], // this path reads D1
 ];
 
 export async function check(fetcher = fetch) {
