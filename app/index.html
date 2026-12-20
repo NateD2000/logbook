@@ -178,7 +178,8 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <label for="fDue">Due (optional)<input type="date" id="fDue"></label>
     </div>
     <label for="fTitle">What it is<input type="text" id="fTitle" maxlength="120" required></label>
-    <label for="fWho">Who it involves (optional)<input type="text" id="fWho" maxlength="80"></label>
+    <div class="grid2"><label for="fWho">Who it involves (optional)<input type="text" id="fWho" maxlength="80"></label>
+    <label for="fRole">Their role (optional). Keeps it useful after they move on.<input type="text" id="fRole" maxlength="60" placeholder="e.g. CEO, Head of CX"></label></div>
     <label for="fTags">Tags, comma separated (optional). Private tags (like HR or Legal) are added for you when the text mentions them.<input type="text" id="fTags" maxlength="200"></label>
     <label for="fDetail">Detail (optional)<textarea id="fDetail" maxlength="2000"></textarea></label>
     <div id="fExtra" class="stack2"></div>
@@ -471,7 +472,7 @@ function visible() {
     if (filter !== 'all' && e.type !== filter) return false;
     if (!words.length) return true;
     // Each typed word must start a word in the entry, so results narrow from the first letter.
-    const hay = [e.title, e.detail, e.who, TYPES[e.type], ...(e.tags || [])].join(' ').toLowerCase().split(/[^a-z0-9&$%]+/);
+    const hay = [e.title, e.detail, e.who, e.role, TYPES[e.type], ...(e.tags || [])].join(' ').toLowerCase().split(/[^a-z0-9&$%]+/);
     return words.every(w => hay.some(t => t.startsWith(w)));
   }).sort((a, b) => section(a) - section(b) || (section(a) < 2 ? a.due.localeCompare(b.due) : (b.createdAt || '').localeCompare(a.createdAt || '')));
 }
@@ -499,7 +500,7 @@ function renderItem(e) {
   return el('div', {class:'item' + (e.status === 'superseded' ? ' old' : '') + (e.status === 'done' ? ' done' : '')},
     el('button', {type:'button', class:'open', onclick: () => openView(e.id)},
       el('span', {}, el('span', {class:'t'}, e.title),
-        el('span', {class:'meta'}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), isRestricted(e) ? el('span', {class:'tag lock'}, 'Private') : null, e.who ? el('span', {}, e.who) : null, ...(e.tags || []).filter(t => !isRestricted({tags: [t]})).map(t => el('span', {class:'ht'}, '#' + t)),
+        el('span', {class:'meta'}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), isRestricted(e) ? el('span', {class:'tag lock'}, 'Private') : null, e.who || e.role ? el('span', {}, [e.who, e.role].filter(Boolean).join(', ')) : null, ...(e.tags || []).filter(t => !isRestricted({tags: [t]})).map(t => el('span', {class:'ht'}, '#' + t)),
           e.status === 'superseded' ? el('span', {}, 'Superseded') : null,
           e.status === 'done' ? el('span', {}, 'Done') : null)),
       e.due ? el('span', {class:'due' + (late ? ' late' : '')}, (late ? 'Overdue · ' : '') + fmtDate(e.due)) : el('span')),
@@ -561,7 +562,7 @@ function renderExtra(type, p = {}) {
 }
 function readExtra() {
   const v = id => $(id) ? $(id).value : '';
-  return {expect: v('fExpect'), confidence: v('fConf'), checkOn: v('fCheck'), cadence: v('fCad'), saidBy: $('fSaidBy').value, verbatim: $('fVerbatim').value, aar: Object.fromEntries(AAR.map(([k]) => [k, v('fAar_' + k)]))};
+  return {expect: v('fExpect'), confidence: v('fConf'), checkOn: v('fCheck'), cadence: v('fCad'), role: $('fRole').value, saidBy: $('fSaidBy').value, verbatim: $('fVerbatim').value, aar: Object.fromEntries(AAR.map(([k]) => [k, v('fAar_' + k)]))};
 }
 $('fType').addEventListener('change', () => renderExtra($('fType').value, readExtra()));
 let conflictOk = false;
@@ -578,7 +579,7 @@ function openEntry(prefill = {}, supersedes = null) {
   $('entryNote').textContent = supersedes ? 'Saving creates a new entry and marks the old one as replaced. The old one stays in the history.' : '';
   $('fType').value = prefill.type || 'commitment';
   $('fTitle').value = prefill.title || '';
-  $('fWho').value = prefill.who || '';
+  $('fWho').value = prefill.who || ''; $('fRole').value = prefill.role || '';
   $('fTags').value = (prefill.tags || []).join(', ');
   $('fDue').value = prefill.due || '';
   $('fDetail').value = prefill.detail || '';
@@ -620,7 +621,7 @@ function openView(id) {
   $('viewType').textContent = TYPES[e.type] || 'Note';
   $('viewTitle').textContent = e.title;
   const when = s => new Date(s).toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
-  const rows = [['Who', e.who], ['Due', e.due && fmtDate(e.due)], ['Status', e.status === 'done' ? 'Done' + (e.doneAt ? ' ' + when(e.doneAt) : '') : e.status === 'superseded' ? 'Replaced' : ''], ['Tags', (e.tags || []).join(', ')], ['From', e.source && (/^https:\/\//.test(e.sourceUrl || '') ? el('a', {href: e.sourceUrl, target: '_blank', rel: 'noopener'}, e.source) : e.source)], ['Saved', e.createdAt && when(e.createdAt)]].filter(r => r[1]);
+  const rows = [['Who', e.who], ['Role', e.role], ['Due', e.due && fmtDate(e.due)], ['Status', e.status === 'done' ? 'Done' + (e.doneAt ? ' ' + when(e.doneAt) : '') : e.status === 'superseded' ? 'Replaced' : ''], ['Tags', (e.tags || []).join(', ')], ['From', e.source && (/^https:\/\//.test(e.sourceUrl || '') ? el('a', {href: e.sourceUrl, target: '_blank', rel: 'noopener'}, e.source) : e.source)], ['Saved', e.createdAt && when(e.createdAt)]].filter(r => r[1]);
   $('viewMeta').replaceChildren(el('dl', {class:'vgrid'}, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));
   $('viewDetail').textContent = e.detail || '';
   renderViewExtra(e);
@@ -932,6 +933,7 @@ function extras(f) {
   const c = Number(f.confidence); if (c >= 50 && c <= 99) out.confidence = Math.round(c);
   if (isDay(f.checkOn)) out.checkOn = f.checkOn;
   if (s(f.saidBy, 80)) out.saidBy = s(f.saidBy, 80);
+  if (s(f.role, 60)) out.role = s(f.role, 60);
   if (s(f.verbatim, 300)) out.verbatim = s(f.verbatim, 300);
   if (CADENCE[f.cadence]) out.cadence = f.cadence;
   const a = f.aar || {}, aar = Object.fromEntries(['planned', 'happened', 'why', 'sustain', 'improve'].map(k => [k, s(a[k], 500)]).filter(([, v]) => v));
@@ -1013,7 +1015,7 @@ function sinceDigest(list, from, now) {
     wins: added.filter(e => e.type === 'win' && e.status !== 'superseded')};
 }
 // Meeting inbox (meta/inbox): proposals Claude wrote from meeting notes. Only short fields are kept, never a transcript.
-const P_KEYS = ['pid', 'type', 'title', 'detail', 'who', 'due', 'tags', 'saidBy', 'verbatim', 'expect', 'confidence', 'checkOn', 'cadence', 'meeting', 'proposedAt'];
+const P_KEYS = ['pid', 'type', 'title', 'detail', 'who', 'due', 'tags', 'role', 'saidBy', 'verbatim', 'expect', 'confidence', 'checkOn', 'cadence', 'meeting', 'proposedAt'];
 function cleanInbox(items) {
   const s = (v, n) => String(v || '').slice(0, n);
   return (Array.isArray(items) ? items : []).filter(p => p && p.pid && String(p.title || '').trim()).slice(-100).map(p => {
@@ -1281,12 +1283,12 @@ $('setClose').addEventListener('click', () => $('setDlg').close());
 
 // ---------- export ----------
 const csvCell = v => { const s = v && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const FIELDS = ['id','type','title','detail','who','due','status','supersedes','supersededBy','source','sourceUrl','surface','doneAt','tags','saidBy','verbatim','expect','confidence','checkOn','outcomeHit','outcome','cadence','lastHeld','lastContact','aar','createdAt','reviewedAt'];
+const FIELDS = ['id','type','title','detail','who','due','status','supersedes','supersededBy','source','sourceUrl','surface','doneAt','tags','role','saidBy','verbatim','expect','confidence','checkOn','outcomeHit','outcome','cadence','lastHeld','lastContact','aar','createdAt','reviewedAt'];
 function exportText(kind) {
   const all = [...entries].sort((a, b) => a.id.localeCompare(b.id));
   if (kind === 'json') return JSON.stringify(all, null, 2);
   if (kind === 'csv') return [FIELDS.join(','), ...all.map(e => FIELDS.map(f => csvCell(e[f])).join(','))].join('\n');
-  return '# Logbook export, ' + today() + '\n\n' + all.map(e => '- **' + e.id + '** ' + (TYPES[e.type] || e.type) + ': ' + e.title + (e.who ? ' (' + e.who + ')' : '') + (e.due ? ', due ' + e.due : '') + (e.status !== 'active' ? ' [' + e.status + (e.supersededBy ? ' by ' + e.supersededBy : '') + ']' : '') + (e.detail ? '\n  ' + e.detail.replace(/\n/g, '\n  ') : '')).join('\n') + '\n';
+  return '# Logbook export, ' + today() + '\n\n' + all.map(e => '- **' + e.id + '** ' + (TYPES[e.type] || e.type) + ': ' + e.title + (e.who || e.role ? ' (' + [e.who, e.role].filter(Boolean).join(', ') + ')' : '') + (e.due ? ', due ' + e.due : '') + (e.status !== 'active' ? ' [' + e.status + (e.supersededBy ? ' by ' + e.supersededBy : '') + ']' : '') + (e.detail ? '\n  ' + e.detail.replace(/\n/g, '\n  ') : '')).join('\n') + '\n';
 }
 document.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', async () => {
   const kind = b.dataset.x, text = exportText(kind);
@@ -1309,7 +1311,7 @@ function draftCard(f) {
   const save = async (ev, to) => { ev.target.disabled = true; st.textContent = 'Saving…'; try { const e = await saveEntry(fields, to); card.replaceChildren(el('div', {class:'note'}, 'Saved' + ': ' + e.title)); } catch (err) { ev.target.disabled = false; st.textContent = 'Not saved: ' + (err.message || err); } };
   const card = el('div', {class:'card'},
     el('div', {class:'row'}, el('span', {class:'tag'}, TYPES[fields.type]), el('span', {class:'id'}, sup ? 'Replace "' + (entries.find(x => x.id === sup) || {}).title + '"?' : 'Save to Logbook?'), isRestricted({tags: autoTag(fields)}) ? el('span', {class:'tag lock'}, 'Private') : null),
-    el('div', {}, fields.title), fields.who || fields.due ? el('div', {class:'meta'}, [fields.who, fields.due && 'Due ' + fmtDate(fields.due)].filter(Boolean).join(' · ')) : null,
+    el('div', {}, fields.title), fields.who || fields.role || fields.due ? el('div', {class:'meta'}, [fields.who, fields.role, fields.due && 'Due ' + fmtDate(fields.due)].filter(Boolean).join(' · ')) : null,
     clash.length ? el('div', {class:'warn'}, 'May conflict with "' + clash[0].title + '".') : null,
     el('div', {class:'row'},
       el('button', {type:'button', class:'btn pri sm', onclick: ev => save(ev, sup)}, 'Save'),
@@ -1322,8 +1324,8 @@ function draftCard(f) {
 const brief = e => ({id: e.id, type: e.type, title: e.title, who: e.who || undefined, due: e.due || undefined, status: e.status, supersededBy: e.supersededBy || undefined, source: e.source || undefined, sourceUrl: e.sourceUrl || undefined, tags: e.tags && e.tags.length ? e.tags : undefined, restricted: isRestricted(e) || undefined, detail: e.detail ? e.detail.slice(0, 400) : undefined, saved: (e.createdAt || '').slice(0, 10), ...extras(e), outcomeHit: e.outcomeHit || undefined, outcome: e.outcome || undefined, lastHeld: e.lastHeld || undefined});
 const TOOLS = [
   {name: 'search_entries', description: 'Search the Logbook. Returns matching entries (newest first). Call with an empty query to list everything. Search before saying anything is missing.', inputSchema: {type:'object', properties: {query: {type:'string'}, type: {type:'string', enum: Object.keys(TYPES)}, include_inactive: {type:'boolean'}}},
-    execute: ({query = '', type, include_inactive}) => { const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2); const scored = entries.filter(e => (include_inactive || e.status === 'active') && (!type || e.type === type)).map(e => { const hay = [e.title, e.detail, e.who, e.type, ...(e.tags || [])].join(' ').toLowerCase(); return [words.filter(w => hay.includes(w)).length, e]; }).filter(([n]) => !words.length || n > 0); scored.sort((a, b) => b[0] - a[0] || (b[1].createdAt || '').localeCompare(a[1].createdAt || '')); return {count: scored.length, entries: scored.slice(0, 40).map(([, e]) => brief(e))}; }},
-  {name: 'draft_entry', description: 'Show the member a save card for a new entry. Nothing is saved until they tap Save. To change an existing entry, pass its id as supersedes; never edit in place.', inputSchema: {type:'object', required: ['type','title'], properties: {type: {type:'string', enum: Object.keys(TYPES)}, title: {type:'string'}, who: {type:'string'}, due: {type:'string', description:'YYYY-MM-DD'}, detail: {type:'string'}, tags: {type:'array', items: {type:'string'}}, supersedes: {type:'string'}, expect: {type:'string', description:'decision: the outcome the member expects'}, confidence: {type:'number', description:'decision: 50 to 95, how sure'}, checkOn: {type:'string', description:'decision: YYYY-MM-DD to check how it turned out'}, cadence: {type:'string', enum: Object.keys(CADENCE), description:'rhythm: how often it repeats; person: keep-in-touch cadence'}, saidBy: {type:'string'}, verbatim: {type:'string', description:'exact words, under 300 characters'}}},
+    execute: ({query = '', type, include_inactive}) => { const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2); const scored = entries.filter(e => (include_inactive || e.status === 'active') && (!type || e.type === type)).map(e => { const hay = [e.title, e.detail, e.who, e.role, e.type, ...(e.tags || [])].join(' ').toLowerCase(); return [words.filter(w => hay.includes(w)).length, e]; }).filter(([n]) => !words.length || n > 0); scored.sort((a, b) => b[0] - a[0] || (b[1].createdAt || '').localeCompare(a[1].createdAt || '')); return {count: scored.length, entries: scored.slice(0, 40).map(([, e]) => brief(e))}; }},
+  {name: 'draft_entry', description: 'Show the member a save card for a new entry. Nothing is saved until they tap Save. To change an existing entry, pass its id as supersedes; never edit in place.', inputSchema: {type:'object', required: ['type','title'], properties: {type: {type:'string', enum: Object.keys(TYPES)}, title: {type:'string'}, who: {type:'string'}, role: {type:'string', description:'the job behind who, e.g. CEO; write role rules so they still hold after the person moves on'}, due: {type:'string', description:'YYYY-MM-DD'}, detail: {type:'string'}, tags: {type:'array', items: {type:'string'}}, supersedes: {type:'string'}, expect: {type:'string', description:'decision: the outcome the member expects'}, confidence: {type:'number', description:'decision: 50 to 95, how sure'}, checkOn: {type:'string', description:'decision: YYYY-MM-DD to check how it turned out'}, cadence: {type:'string', enum: Object.keys(CADENCE), description:'rhythm: how often it repeats; person: keep-in-touch cadence'}, saidBy: {type:'string'}, verbatim: {type:'string', description:'exact words, under 300 characters'}}},
     execute: f => { const never = settings.neverSave.map(x => x.toLowerCase()); const hay = [f.title, f.detail, ...(f.tags || [])].join(' ').toLowerCase(); const hit = never.find(n => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(hay)); if (hit) throw new Error('Refused: this touches "' + hit + '", which the member never saves.'); draftCard(f); return {shown: true, note: 'The member decides. Do not say it was saved.'}; }}
 ];
 // Renders [text](https://...) as links; everything else stays plain text.
@@ -1379,7 +1381,7 @@ async function dropProposals(pids) {
 }
 function proposalCard(p) {
   const key = p.pid.replace(/[^\w-]/g, ''), id = k => 'ib_' + key + '_' + k, st = el('div', {class:'status', role:'status'}), m = p.meeting || {};
-  const read = () => ({...p, type: $(id('type')).value, title: $(id('title')).value, who: $(id('who')).value, due: $(id('due')).value, tags: cleanTags($(id('tags')).value), detail: $(id('detail')).value});
+  const read = () => ({...p, type: $(id('type')).value, title: $(id('title')).value, who: $(id('who')).value, role: $(id('role')).value, due: $(id('due')).value, tags: cleanTags($(id('tags')).value), detail: $(id('detail')).value});
   const clash = conflictsFor({...p, tags: autoTag(p)}, entries);
   const card = el('div', {class:'pcard'},
     el('div', {class:'note'}, 'From ', m.url ? el('a', {href: m.url, target: '_blank', rel: 'noopener'}, m.title || 'a meeting') : (m.title || 'a meeting'), m.tool ? ' (' + m.tool + ')' : '', m.date ? ', ' + fmtDate(m.date) : ''),
@@ -1387,7 +1389,7 @@ function proposalCard(p) {
     el('div', {class:'grid2'}, el('label', {for: id('type')}, 'Type', el('select', {id: id('type')}, ...Object.entries(TYPES).map(([k, l]) => opt(k, l, TYPES[p.type] ? p.type : 'note')))),
       el('label', {for: id('due')}, 'Due', el('input', {type:'date', id: id('due'), value: isDay(p.due) ? p.due : ''}))),
     el('label', {for: id('title')}, 'What it is', el('input', {type:'text', id: id('title'), maxlength: 120, value: p.title})),
-    el('div', {class:'grid2'}, el('label', {for: id('who')}, 'Who', el('input', {type:'text', id: id('who'), maxlength: 80, value: p.who || ''})), el('label', {for: id('tags')}, 'Tags', el('input', {type:'text', id: id('tags'), maxlength: 200, value: (p.tags || []).join(', ')}))),
+    el('div', {class:'grid2'}, el('label', {for: id('who')}, 'Who', el('input', {type:'text', id: id('who'), maxlength: 80, value: p.who || ''})), el('label', {for: id('role')}, 'Role', el('input', {type:'text', id: id('role'), maxlength: 60, value: p.role || ''})), el('label', {for: id('tags')}, 'Tags', el('input', {type:'text', id: id('tags'), maxlength: 200, value: (p.tags || []).join(', ')}))),
     el('label', {for: id('detail')}, 'Detail', el('textarea', {id: id('detail'), maxlength: 2000, rows: 2}, p.detail || '')),
     clash.length ? el('div', {class:'warn'}, 'May conflict with "' + clash[0].title + '".') : null,
     el('div', {class:'row'},

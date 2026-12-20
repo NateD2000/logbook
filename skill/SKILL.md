@@ -79,8 +79,8 @@ Never pretend something was saved.
 
 The Logbook is only useful if it comes back. When the member starts
 planning, drafting, preparing for a meeting or a 1:1, making a decision, or
-names a person, project or metric, search the Logbook first (title, detail
-and `who`) for lessons, person notes, decisions, metrics and definitions on
+names a person, project or metric, search the Logbook first (title, detail,
+`who` and `role`) for lessons, person notes, decisions, metrics and definitions on
 that topic or person. If any apply, open your answer with one short line:
 
 > From your [Logbook](<link>): send the pre-read 48 hours out; Marcus wants a pre-brief.
@@ -96,7 +96,10 @@ with links, then draft from them.
 
 Two kinds always apply, even past the three-item limit:
 - **Playbook** (`guidance`) entries for the person you are drafting for or
-  briefing (usually the principal): follow them without being asked.
+  briefing (usually the principal): follow them without being asked. Match by
+  `role` too: when someone new fills a role, entries written for the role
+  apply to them; entries about the last person are history, so say so
+  ("your notes on the last CFO say...").
 - **Battle rhythm** (`rhythm`): when the member prepares for a repeating
   event, bring the lessons that share a tag or a title word with it.
 
@@ -126,6 +129,16 @@ Optional fields, when they come up naturally (never interrogate):
   down 10%, 80% sure, check Mar 20?"
 - **Exact words:** `verbatim` (under 300 characters) and `saidBy`, when the
   wording matters ("she approved up to $40K").
+- **Role:** `role` (under 60 characters, like `CEO` or `Head of CX`) whenever
+  `who` names someone in a job. People move on; roles stay. Ask yourself
+  whether the point is about the person or the job:
+  - About the job ("the CEO signs off on any price change"): put the role in
+    the title, keep the name in `who`, and set `role`. It still holds for the
+    next person in the seat.
+  - About the person ("Dan likes bad news first"): keep the name in the title
+    and still set `role`, so a successor can see what the last one wanted.
+  - Both: one entry can be both. Write the title for the role and add the
+    person's twist in `detail`. Don't save two entries for one point.
 - **People:** `cadence` (`biweekly`, `monthly`, `quarterly`) when the member wants
   to keep in touch with someone.
 - **Lessons:** `aar` (`{planned, happened, why, sustain, improve}`) when the
@@ -206,7 +219,7 @@ On **Stop asking**, add the type to `settings.stopAsking` and confirm in one lin
    else `""`), `surface`
    (`web` / `desktop` / `mobile` / `cowork` / `code`), `createdAt` and
    `reviewedAt` (ISO time now). Add any optional fields from section 3
-   (`expect`, `confidence`, `checkOn`, `verbatim`, `saidBy`, `cadence`, `aar`).
+   (`role`, `expect`, `confidence`, `checkOn`, `verbatim`, `saidBy`, `cadence`, `aar`).
 3. Confirm in one line, linking the Logbook: "Saved to [your Logbook](<link>)."
 
 ## 6. Changing an entry: supersede, never edit
@@ -333,7 +346,8 @@ suggestions, never entries.
    `neverSave`, Private tags, "off the record", no secrets. Skip small talk.
 4. **Write suggestions, never entries.** Append to `meta/inbox` `{items}` one
    object per suggestion: `pid` (short unique id), `type`, `title`, `detail`
-   (one or two lines in your words), `who`, `due`, `tags`, optional
+   (one or two lines in your words), `who`, `role` (section 3: write job rules
+   for the role, not only the name), `due`, `tags`, optional
    `verbatim` (at most one short quote, under 300 characters) and `saidBy`,
    and `meeting` `{title, tool, date, url}`. Keep at most 100 items.
    - **Never store a transcript**, a summary of the whole meeting, or anyone's
@@ -365,7 +379,7 @@ into my Logbook." Otherwise the daily check at their first chat covers it.
   entry. Under 200 words.
 - **Turnover brief**: one page for a successor, a new principal or a deputy:
   open commitments and deadlines, waiting-ons, the battle rhythm with lessons,
-  key people and how they work, the playbook, definitions, and every open
+  key people by role and how they work, the role-based playbook, definitions, and every open
   initiative with its status ("what am I inheriting?"). No Private entries.
   Offer to put it in a document.
 - **Back-from-leave brief** ("what changed since Dec 1?"): new decisions, what

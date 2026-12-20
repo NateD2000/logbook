@@ -48,4 +48,6 @@ eq(ib.length,1);ok(!('transcript' in ib[0]),'transcript dropped');eq(ib[0].verba
 const fp=P.fromProposal({...ib[0],meeting:{title:'Staff',tool:'Zoom',date:'2026-12-18',url:'https://zoom.us/rec/1'}});
 eq([fp.source,fp.sourceUrl,fp.surface],['Staff (Zoom), 2026-12-18','https://zoom.us/rec/1','sweep']);
 eq(P.cleanInbox(Array.from({length:130},(_,k)=>({pid:'p'+k,title:'t'}))).length,100,'capped');
+eq(P.extras({role:'  CEO '+'x'.repeat(99)}).role.length,60,'role capped');eq(P.extras({role:'  '}),{},'blank role dropped');
+eq(P.fromProposal(P.cleanInbox([{pid:'r',title:'t',who:'Dan',role:'CEO'}])[0]).role,'CEO','role kept from sweep');
 console.log('plus ok: '+n+' checks');

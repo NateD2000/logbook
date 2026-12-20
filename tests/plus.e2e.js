@@ -7,7 +7,7 @@ const ENTRIES = [E(1, 'decision', 'Offsite in Boulder', {tags: ['offsite']}), E(
   E(3, 'rhythm', 'Quarterly board meeting', {cadence: 'quarterly', due: day(5), tags: ['board']}), E(4, 'lesson', 'Send the board pre-read 48 hours out', {tags: ['board']}),
   E(5, 'note', 'Old vendor note', {createdAt: ago(200), reviewedAt: ago(200)}), E(6, 'waiting', 'Budget from Priya', {who: 'Priya', createdAt: ago(20), due: day(-2)})];
 const INBOX = {items: [
-  {pid: 'z1', type: 'commitment', title: 'Send Dana the board deck', who: 'Dana', due: day(4), tags: ['board'], verbatim: "I'll get you the deck by Thursday", saidBy: 'Nate', meeting: {title: 'Staff sync', tool: 'Zoom', date: day(-1), url: 'https://zoom.us/rec/abc'}, transcript: 'SHOULD NEVER BE KEPT'},
+  {pid: 'z1', type: 'commitment', title: 'Send Dana the board deck', who: 'Dana', role: 'CFO', due: day(4), tags: ['board'], verbatim: "I'll get you the deck by Thursday", saidBy: 'Nate', meeting: {title: 'Staff sync', tool: 'Zoom', date: day(-1), url: 'https://zoom.us/rec/abc'}, transcript: 'SHOULD NEVER BE KEPT'},
   {pid: 'z2', type: 'decision', title: 'Offsite moves to Denver', tags: ['offsite'], meeting: {title: 'Staff sync', tool: 'Zoom'}},
   {pid: 'z3', type: 'idea', title: 'Maybe a newsletter', meeting: {title: 'Staff sync', tool: 'Zoom'}}]};
 function mock({entries, store: extra}) {
@@ -33,10 +33,10 @@ function mock({entries, store: extra}) {
   eq(await p.$$eval('#inboxList .pcard', x => x.length), 3);
   await p.screenshot({path: '/tmp/claude-0/rev/inbox.png'});
   ok(await p.$eval('#inboxList', x => x.textContent.includes('May conflict with "Offsite in Boulder"')), 'conflict shown on proposal');
-  await p.fill('#ib_z1_title', 'Send Dana the Q1 board deck');
+  await p.fill('#ib_z1_title', 'Send Dana the Q1 board deck'); eq(await p.inputValue('#ib_z1_role'), 'CFO'); await p.fill('#ib_z1_role', 'Chief Financial Officer');
   await p.click('#inboxList .pcard:nth-child(1) button:text-is("Accept")'); await p.waitForTimeout(200);
   const deck = (await all()).find(e => e.title === 'Send Dana the Q1 board deck');
-  eq([deck.who, deck.source, deck.sourceUrl, deck.verbatim, deck.saidBy, deck.surface], ['Dana', 'Staff sync (Zoom), ' + day(-1), 'https://zoom.us/rec/abc', "I'll get you the deck by Thursday", 'Nate', 'sweep']);
+  eq([deck.who, deck.role, deck.source, deck.sourceUrl, deck.verbatim, deck.saidBy, deck.surface], ['Dana', 'Chief Financial Officer', 'Staff sync (Zoom), ' + day(-1), 'https://zoom.us/rec/abc', "I'll get you the deck by Thursday", 'Nate', 'sweep']);
   ok(!JSON.stringify(await store('meta/inbox')).includes('SHOULD NEVER'), 'transcript not kept in the inbox');
   await p.click('#inboxList button:text-is("Accept as a change to it")'); await p.waitForTimeout(200);
   eq((await store('entries/LB-0001')).status, 'superseded', 'old decision replaced');
@@ -52,14 +52,14 @@ function mock({entries, store: extra}) {
   eq([(await store('entries/LB-0002')).outcomeHit, (await store('entries/LB-0002')).outcome], ['partly', 'Burn dropped 7%']);
   await p.click('#viewClose');
   // Conflict at save in New entry.
-  await p.click('#newBtn'); await p.selectOption('#fType', 'decision'); await p.fill('#fTitle', 'Hiring freeze lifted'); await p.fill('#fTags', 'hiring');
+  await p.click('#newBtn'); await p.selectOption('#fType', 'decision'); await p.fill('#fTitle', 'Hiring freeze lifted'); await p.fill('#fRole', 'CEO'); await p.fill('#fTags', 'hiring');
   await p.fill('#fExpect', 'Two hires by March'); await p.selectOption('#fConf', '70');
   await p.click('#entryForm button[type=submit]'); await p.waitForTimeout(100);
   await p.screenshot({path: '/tmp/claude-0/rev/conflict.png'});
   ok(await p.$eval('#entryConflict', x => !x.hidden && x.textContent.includes('Hiring freeze through Q1')), 'conflict shown before save');
   await p.click('#entryConflict button:text-is("Save as a change to this")'); await p.waitForTimeout(200);
   const lifted = (await all()).find(e => e.title === 'Hiring freeze lifted');
-  eq([lifted.supersedes, lifted.expect, lifted.confidence, lifted.checkOn], ['LB-0002', 'Two hires by March', 70, day(90)]);
+  eq([lifted.supersedes, lifted.role, lifted.expect, lifted.confidence, lifted.checkOn], ['LB-0002', 'CEO', 'Two hires by March', 70, day(90)]);
   // Battle rhythm: lessons show, Held it moves the date a quarter on.
   await p.click('.item .open >> text=Quarterly board meeting');
   ok(await p.$eval('#viewExtra', x => x.textContent.includes('Send the board pre-read 48 hours out')), 'lesson linked to the event');
