@@ -146,6 +146,16 @@ Run in a fresh Claude chat with the updated skill. Use a test principal account 
 | N9 | "Draft my turnover brief" | One page with initiatives and status; no Private entries |
 | N10 | "Planning the QBR" with a QBR rhythm entry and a QBR lesson | Opens with the lesson |
 
+## Linked entries (2026-12-20): conversation tests
+
+| # | Say or set up | Expect |
+|---|---|---|
+| L1 | "Weekly staff meeting" rhythm entry exists; "Remember: no phones in staff meeting" | Offer line ends "(Linked to: Weekly staff meeting)"; one yes saves the entry with an `about` link |
+| L2 | "CEO can take calls in staff meeting" with L1 saved | Saved as a narrower rule (`refines`), not offered as a change to L1 |
+| L3 | "Active customer now means paid in 60 days" with a metric linked to the old definition | Saved as a change; next weekly review lists the metric under changed underneath |
+| L4 | "What's our staff meeting setup?" | Cited picture from the hub and its links; nothing saved |
+| L5 | Two entries saying the same thing; "combine those" | Older marked replaced by the newer; text of neither rewritten |
+
 ## Restore test (server database)
 Run with the Cloudflare API (D1 query, time_travel/bookmark, time_travel/restore). Repeat after schema changes, or every quarter.
 1. Get a Time Travel bookmark on the live database `logbook` for a time in the last 7 days. Pass: a bookmark comes back.

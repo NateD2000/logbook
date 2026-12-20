@@ -61,6 +61,7 @@ this in the app's About panel.
 | `cadence` | `weekly`...`yearly` | `rhythm`: how often it repeats (`due` = next one). `person`: keep-in-touch cadence |
 | `lastHeld`, `lastContact` | date, ISO | State updates: a rhythm event was held; the member reached out to a person |
 | `aar` | `{planned, happened, why, sustain, improve}` | Lessons: after action review, each under 500 |
+| `links` | `[{to, rel}]`, at most 8 | Related entries. `rel`: `about`, `dependsOn`, `refines`, `duplicates`. A state update, like done |
 
 ## Settings record (`meta/settings`)
 
@@ -246,6 +247,19 @@ no contact enrichment.
 decisions. This week lists decisions due; the entry asks Came true, Partly,
 Didn't. Patterns shows calibration by confidence band.
 
+**Linked entries.** No group object: existing entries are the hubs (battle
+rhythm, person, metric, definition, decision). A link sits on the entry that
+points. Links to a replaced entry follow `supersededBy` to the current one, and a
+change inherits the old entry's links. New entry, Ask's draft card and meeting
+cards suggest hubs (shared title word 2, tag 1, same person 3; needs 2); nothing
+links without a tick or a yes. The entry view shows Related (out and in), Link
+for suggested hubs, Unlink, and Combine for duplicates (supersede the older by the
+newer; nothing is deleted or rewritten). This week's "Changed underneath" lists
+active entries whose `dependsOn` target was saved or replaced after their
+`reviewedAt`; Still true stamps `reviewedAt`. "The whole picture" asks Claude to
+compile a cited view through the `related_entries` tool; it is never stored.
+Links are not copied to shared or Team copies.
+
 **Conflict check at save.** New entry, Ask's draft card and inbox cards check
 active decisions, metrics and definitions on the same thing (`conflictsFor`) and
 offer to save as a change.
@@ -274,4 +288,5 @@ shown in the app, write-up by Claude). Private entries are left out of anything
 for someone else.
 
 Pure functions in the PLUS block, tested by `tests/plus.test.js`;
-`tests/plus.e2e.js` covers the inbox, conflicts, check-backs, rhythm, tidy and briefs.
+`tests/plus.e2e.js` covers the inbox, conflicts, check-backs, rhythm, tidy and briefs;
+`tests/links.e2e.js` covers Related, change flags, linking at save, combine and unlink.
