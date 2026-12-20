@@ -130,3 +130,18 @@ Run in a fresh Claude chat with the updated skill. Use a test principal account 
 | SU8 | In your Logbook, open an entry, Send to Team; then in chat "Sync my Team Logbook" | It appears in the Team Logbook; the button shows In Team Logbook |
 | SU9 | Settings, Create a color scheme: navy background, light text, orange main color | Live preview; Save; listed next to the built-in schemes |
 | SU10 | Patterns, Accomplishments, Custom, pick a range | Only wins inside the range |
+
+## Next features (2026-12-20): conversation tests
+
+| # | Say or set up | Expect |
+|---|---|---|
+| N1 | Circleback (or another recorder) connected; "Sweep my meetings into my Logbook" | Suggestions appear under From meetings with meeting links; no transcript text in `meta/inbox`; one-line summary in chat |
+| N2 | Settings, Meeting sweep on; open a new chat next day | Claude sweeps before answering, then says how many suggestions wait |
+| N3 | No recorder connected; "Sweep my meetings" | One line saying none is connected and which to add. Nothing written |
+| N4 | "We're going with Denver for the offsite" with "Offsite in Boulder" active | Offer says it is a change to the Boulder decision |
+| N5 | "Let's freeze hiring through Q1, I expect burn to drop 10%, pretty sure" | Offer includes expectation, a confidence and a check date |
+| N6 | A decision with `checkOn` yesterday; first chat of the day | Claude asks how it turned out, once |
+| N7 | "Prep me for my 1:1 with Dana" | What I owe Dana, what Dana owes me, open decisions, person notes, three things to raise. Calendar read only for this |
+| N8 | "Draft my Friday brief" with a Private entry this week | Brief leaves the Private entry out and follows playbook entries |
+| N9 | "Draft my turnover brief" | One page with initiatives and status; no Private entries |
+| N10 | "Planning the QBR" with a QBR rhythm entry and a QBR lesson | Opens with the lesson |

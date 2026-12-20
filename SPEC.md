@@ -41,7 +41,7 @@ this in the app's About panel.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | `LB-0001`, never reused |
-| `type` | enum | `commitment`, `decision`, `deadline`, `waiting`, `person`, `lesson`, `idea`, `metric`, `definition`, `win`, `note` |
+| `type` | enum | `commitment`, `decision`, `deadline`, `waiting`, `person`, `lesson`, `idea`, `metric`, `definition`, `win`, `rhythm` (Battle rhythm), `guidance` (Playbook), `note` |
 | `title` | string | One line, under 120 characters |
 | `detail` | string | Optional, under 2,000 characters |
 | `who` | string | Person or team it involves, optional |
@@ -54,6 +54,12 @@ this in the app's About panel.
 | `surface` | string | `web`, `desktop`, `mobile`, `cowork`, `code`, `app` |
 | `createdAt` | string | ISO time |
 | `reviewedAt` | string | ISO time, for the 90-day stale check |
+| `expect`, `confidence`, `checkOn` | string, 50-99, date | Decisions: expected outcome, how sure, when to check back (90 days if blank) |
+| `outcomeHit`, `outcome`, `outcomeAt` | `yes`/`partly`/`no`, string, ISO | Decisions: how it turned out (a state update, like done) |
+| `saidBy`, `verbatim` | string, string under 300 | Exact words and who said them |
+| `cadence` | `weekly`...`yearly` | `rhythm`: how often it repeats (`due` = next one). `person`: keep-in-touch cadence |
+| `lastHeld`, `lastContact` | date, ISO | State updates: a rhythm event was held; the member reached out to a person |
+| `aar` | `{planned, happened, why, sustain, improve}` | Lessons: after action review, each under 500 |
 
 ## Settings record (`meta/settings`)
 
@@ -80,7 +86,9 @@ Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo
 
 1. Claude proposes, the member approves. Nothing is saved without a yes.
 2. Supersede, never overwrite or delete. A change is a new entry; the old one
-   gets `status: superseded` and `supersededBy`. Marking done is allowed.
+   gets `status: superseded` and `supersededBy`. Marking done is allowed, and so
+   are these state updates: a decision's outcome, a rhythm event's next `due`
+   and `lastHeld`, a person's `lastContact`, and `reviewedAt`.
 3. Claude never deletes an entry. The app has no delete button.
 4. Never offer to save anything in `neverSave`. "Off the record" stops offers
    for the rest of that chat.
@@ -206,3 +214,63 @@ The developer's rule: nothing reaches the developer without the tester's express
 - A server that receives reports breaks the rule above that no server run by the developer holds member data. If the CSA Toolkit route is used, that rule changes and its operator note (relay and service on one server) applies.
 - Company approval: a tester using this at work should clear it with their company first. Setup says so.
 - Claude-written summaries can leak. That's why the report is built by code from counts, and Claude only drafts feedback from the tester's typed words.
+
+## Next features (built 2026-12-20)
+
+The developer approved all of these on 2026-12-20, except: no meeting bots or
+always-on recording, no saving without approval, no free-form notes or folders,
+no contact enrichment.
+
+**Meeting sweep and the From meetings inbox.**
+- Claude reads the member's connected meeting recorder (Zoom, Otter, Granola,
+  Fireflies, Fathom, Circleback, Read AI, tl;dv, Wispr Flow, or Gemini notes in
+  Drive) through their own connectors. Skill section 13.
+- It writes suggestions, never entries, to `meta/inbox` `{items}`: `pid`, type,
+  title, detail, who, due, tags, one optional quote (`verbatim` under 300,
+  `saidBy`) and `meeting` `{title, tool, date, url}`. At most 100. The app keeps
+  only those keys (`cleanInbox`), so a transcript written there by mistake is
+  dropped on the next write.
+- The app's **From meetings (N)** button opens editable cards: Accept, Accept
+  as a change to a conflicting entry, Reject, plus Accept all and Reject all.
+  Only Accept writes an entry; its `source` is the meeting and `sourceUrl` the
+  meeting link, `surface: sweep`.
+- `meta/sweep` `{auto, lastAt, tools, seen}`. The member turns `auto` on in
+  Settings, Meeting sweep; then Claude sweeps at their first chat each day. Claude
+  can't run on its own, so a set time needs a scheduled task the member asks for.
+- Personal Logbooks only. `meta` rules are unchanged (admin), so no rule change.
+- Nothing reaches the Logbook server: meeting data goes from the member's
+  connector, through Claude, into their own artifact.
+
+**Decision check-backs.** Expected outcome, confidence and a check date on
+decisions. This week lists decisions due; the entry asks Came true, Partly,
+Didn't. Patterns shows calibration by confidence band.
+
+**Conflict check at save.** New entry, Ask's draft card and inbox cards check
+active decisions, metrics and definitions on the same thing (`conflictsFor`) and
+offer to save as a change.
+
+**Battle rhythm** (`rhythm`) with cadence and next date, lessons that share a
+tag or title word, Held it (rolls the date), Add a lesson from it. This week shows
+events inside their lead time with their lessons.
+
+**Playbook** (`guidance`): how the principal works. Claude applies it when
+drafting for them; the Friday brief follows it.
+
+**Keep in touch:** a person entry's `cadence`; This week lists people gone
+quiet; Reached out today logs `lastContact`.
+
+**After action reviews** on lessons, with Make "do differently" a commitment.
+
+**Who owes whom** (Patterns): open commitments and waiting-ons per person, late
+counts. **Draft a nudge** on late waiting-ons (Ask drafts, never sends).
+
+**Tidy** (Patterns tab): one card at a time for overdue, long waits and 90-day
+stale entries: Still true, Done, Change, Skip.
+
+**Briefs** (Patterns tab): pre-meeting (on ask only; the calendar is read only
+then), Friday upward brief, turnover brief, and back-from-leave (since a date,
+shown in the app, write-up by Claude). Private entries are left out of anything
+for someone else.
+
+Pure functions in the PLUS block, tested by `tests/plus.test.js`;
+`tests/plus.e2e.js` covers the inbox, conflicts, check-backs, rhythm, tidy and briefs.
