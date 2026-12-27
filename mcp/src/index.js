@@ -187,10 +187,12 @@ async function grantRedirect(env, q, alias) {
   return Response.redirect(to.toString(), 302);
 }
 
-async function issue(env, alias, clientId) {
-  const access = rand(), refresh = rand();
-  await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(access), "access", alias, clientId, now() + ACCESS_TTL);
-  await run(env, "INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)", await sha(refresh), "refresh", alias, clientId, now() + REFRESH_TTL);
+// useUp deletes the code or token being exchanged. One batch is one transaction, so a database error can't use it up without saving its replacement.
+async function issue(env, alias, clientId, useUp) {
+  const access = rand(), refresh = rand(), add = env.DB.prepare("INSERT INTO tokens(hash,kind,alias,client_id,expires) VALUES(?,?,?,?,?)");
+  await env.DB.batch([useUp,
+    add.bind(await sha(access), "access", alias, clientId, now() + ACCESS_TTL),
+    add.bind(await sha(refresh), "refresh", alias, clientId, now() + REFRESH_TTL)]);
   return json({ access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh });
 }
 
@@ -200,18 +202,19 @@ async function token(request, env) {
   if (gt === "authorization_code") {
     const h = await sha(f.get("code") || "");
     const g = await one(env, "SELECT * FROM grants WHERE hash=?", h);
-    await run(env, "DELETE FROM grants WHERE hash=?", h); // one use only
-    if (!g || g.expires < now() || g.client_id !== f.get("client_id") || g.redirect_uri !== f.get("redirect_uri")) return json({ error: "invalid_grant" }, 400);
+    const useUp = env.DB.prepare("DELETE FROM grants WHERE hash=?").bind(h); // one use only, also when a check fails
+    const refuse = async (more) => { await useUp.run(); return json({ error: "invalid_grant", ...more }, 400); };
+    if (!g || g.expires < now() || g.client_id !== f.get("client_id") || g.redirect_uri !== f.get("redirect_uri")) return refuse();
     const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.get("code_verifier") || "")));
-    if (challenge !== g.challenge) return json({ error: "invalid_grant", error_description: "PKCE check failed" }, 400);
-    return issue(env, g.alias, g.client_id);
+    if (challenge !== g.challenge) return refuse({ error_description: "PKCE check failed" });
+    return issue(env, g.alias, g.client_id, useUp);
   }
   if (gt === "refresh_token") {
     const h = await sha(f.get("refresh_token") || "");
     const t = await one(env, "SELECT * FROM tokens WHERE hash=? AND kind='refresh'", h);
-    await run(env, "DELETE FROM tokens WHERE hash=?", h);
-    if (!t || t.expires < now() || t.client_id !== f.get("client_id") || !(await activeAlias(env, t.alias))) return json({ error: "invalid_grant" }, 400);
-    return issue(env, t.alias, t.client_id);
+    const useUp = env.DB.prepare("DELETE FROM tokens WHERE hash=?").bind(h);
+    if (!t || t.expires < now() || t.client_id !== f.get("client_id") || !(await activeAlias(env, t.alias))) { await useUp.run(); return json({ error: "invalid_grant" }, 400); }
+    return issue(env, t.alias, t.client_id, useUp);
   }
   return json({ error: "unsupported_grant_type" }, 400);
 }
