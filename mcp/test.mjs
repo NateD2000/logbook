@@ -7,10 +7,17 @@ import { privacyIssues } from "./src/tools.js";
 
 const db = new DatabaseSync(":memory:");
 db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-const D1 = { prepare: (sql) => ({ bind: (...a) => ({
+let dbFails = () => false; // set to simulate a database error on a matching write
+const D1 = {
+  batch: async (stmts) => { // one transaction, like D1
+    db.exec("BEGIN");
+    try { const out = []; for (const s of stmts) out.push(await s.run()); db.exec("COMMIT"); return out; }
+    catch (e) { db.exec("ROLLBACK"); throw e; }
+  },
+  prepare: (sql) => ({ bind: (...a) => ({
   first: async () => db.prepare(sql).get(...a) ?? null,
   all: async () => ({ results: db.prepare(sql).all(...a) }),
-  run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) }) }) };
+  run: async () => { if (dbFails(sql, a)) throw new Error("D1_ERROR: D1 DB is overloaded."); return { meta: { changes: Number(db.prepare(sql).run(...a).changes) } }; } }) }) };
 const mails = [];
 const env = { DB: D1, NOTIFY_TO: "admin@example.com", KV: { kv: new Map([["skill", "SKILL TEXT"]]), async get(k) { return this.kv.get(k) ?? null; }, async put(k, v) { this.kv.set(k, v); } }, EMAIL: { send: async (m) => mails.push(m) } };
 const O = "https://nateholmes.ai";
@@ -161,6 +168,9 @@ assert.equal((await tok({ ...grant, code_verifier: "wrong" })).status, 400);
 r = await req(authq, { method: "POST", body: form({ step: "email", email: "tess@example.com" }) });
 r = await confirmLink(lastLink(), mlOf(r));
 grant.code = new URL(r.headers.get("Location")).searchParams.get("code");
+dbFails = (sql, a) => sql.startsWith("INSERT INTO tokens") && a[1] === "refresh";
+await assert.rejects(tok({ ...grant, code_verifier: verifier }), /overloaded/);
+dbFails = () => false; // the code survives a failed exchange
 const t = await (await tok({ ...grant, code_verifier: verifier })).json();
 assert.ok(t.access_token && t.refresh_token);
 assert.equal((await tok({ ...grant, code_verifier: verifier })).status, 400, "auth code works once");
@@ -207,6 +217,11 @@ assert.match((await call("show_my_data", {})).content[0].text, /Your account: te
 
 // refresh works once; removing the account cuts access and deletes data
 const rf = { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id };
+const tokenRows = () => db.prepare("SELECT COUNT(*) n FROM tokens").get().n, rows0 = tokenRows();
+dbFails = (sql, a) => sql.startsWith("INSERT INTO tokens") && a[1] === "refresh"; // fails after the delete and the first insert
+await assert.rejects(tok(rf), /overloaded/);
+dbFails = () => false;
+assert.equal(tokenRows(), rows0, "a failed renewal changes nothing, so the retry below works");
 const t2 = await (await tok(rf)).json();
 assert.ok(t2.access_token);
 assert.equal((await tok(rf)).status, 400, "refresh token works once");
