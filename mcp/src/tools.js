@@ -1,6 +1,6 @@
 // Pure parts of the Logbook connector: fixed lists, privacy checks, message text, tool list.
-export const TYPES = ["commitment","decision","deadline","waiting","person","lesson","idea","metric","definition","win","note"];
-export const FEATURES = ["setup","save","ask","recall","weekly_review","accomplishments","patterns","subject_map","team_logbook","send_to_team","sharing","brand","color_schemes"];
+export const TYPES = ["commitment","decision","deadline","waiting","person","lesson","idea","metric","definition","win","rhythm","guidance","note"];
+export const FEATURES = ["setup","save","ask","recall","weekly_review","accomplishments","patterns","subject_map","team_logbook","send_to_team","sharing","brand","color_schemes","auto_save","meeting_sweep","chat_sweep","backfill","top_of_mind","needs_you"];
 export const TOPICS = ["Hiring","Budget","Operations","Strategy","Board","Customers","Projects","Communications","Other"];
 export const TEMPLATE = "https://claude.ai/artifact/MoxVmK39FKtpJQA82YCaLu";
 
