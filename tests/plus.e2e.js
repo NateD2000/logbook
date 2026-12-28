@@ -28,7 +28,7 @@ function mock({entries, store: extra}) {
   await p.goto(APP); await p.waitForTimeout(400);
   const store = k => p.evaluate(k => window.__store.get(k), k), all = () => p.evaluate(() => [...window.__store].filter(([k]) => k.startsWith('entries/')).map(([, v]) => v));
   // Inbox: button shows the count; edit then accept; conflict offers a change; reject.
-  eq(await p.textContent('#inboxBtn'), 'From meetings (3)');
+  eq(await p.textContent('#inboxBtn'), 'To review (3)');
   await p.click('#inboxBtn'); await p.waitForTimeout(100);
   eq(await p.$$eval('#inboxList .pcard', x => x.length), 3);
   await p.screenshot({path: '/tmp/claude-0/rev/inbox.png'});

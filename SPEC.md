@@ -61,6 +61,10 @@ this in the app's About panel.
 | `cadence` | `weekly`...`yearly` | `rhythm`: how often it repeats (`due` = next one). `person`: keep-in-touch cadence |
 | `lastHeld`, `lastContact` | date, ISO | State updates: a rhythm event was held; the member reached out to a person |
 | `aar` | `{planned, happened, why, sustain, improve}` | Lessons: after action review, each under 500 |
+| `auto`, `autoKept` | true, ISO | Claude saved it without asking; when the member kept it |
+| `needs` | `decision`, `approval`, `input` | `waiting`: what `who` must give. Shows on Needs you |
+| `answer`, `answerNote`, `answeredBy`, `answeredAt` | `approved`/`declined`/`answered`/`discuss`, string under 500, string, ISO | The answer to a `needs` entry (a state update) |
+| `uses`, `lastUsed`, `pin` | int, ISO, `on`/`off` | Top of mind, for `guidance` and `lesson` (state updates) |
 | `links` | `[{to, rel}]`, at most 8 | Related entries. `rel`: `about`, `dependsOn`, `refines`, `duplicates`. A state update, like done |
 
 ## Settings record (`meta/settings`)
@@ -75,6 +79,8 @@ Setup writes this in Phase 2. In Phase 1 it is seeded by hand.
 | `restrictedOff` | Tags moved from Private to Shareable |
 | `neverSave` | `[]`: topics Claude never offers at all (member adds) |
 | `ask` | `balanced` (`quiet`, `balanced`, `eager`) |
+| `autoSave` | `[]`: kinds Claude may save without asking |
+| `sweepChats`, `sweepChatsAuto` | `[]`, `false`: the group chats Claude may read, and whether it checks daily |
 | `stopAsking` | `[]` (types the member muted from a save card) |
 
 Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo}`. Colors are `#rrggbb`; text on them is set to black or white by contrast. `logo` is a PNG data URL (resized to at most 320x96, under 200 KB). Claude in chat may write `name`, `accent`, `header`, `headerOn` after the member confirms; it never fetches or writes the logo.
@@ -86,12 +92,14 @@ Brand lives in its own doc, `meta/brand`: `{name, accent, header, headerOn, logo
 
 ## Hard rules
 
-1. Claude proposes, the member approves. Nothing is saved without a yes.
+1. Claude saves without asking only what the save matrix allows (below), for the kinds
+   the member set to Auto. Everything else waits for a yes. The default is to ask.
 2. Supersede, never overwrite or delete. A change is a new entry; the old one
    gets `status: superseded` and `supersededBy`. Marking done is allowed, and so
    are these state updates: a decision's outcome, a rhythm event's next `due`
    and `lastHeld`, a person's `lastContact`, and `reviewedAt`.
-3. Claude never deletes an entry. The app has no delete button.
+3. Claude never deletes an entry, with one exception: undoing its own unreviewed
+   auto-save, which erases the text and leaves an empty numbered marker.
 4. Never offer to save anything in `neverSave`. "Off the record" stops offers
    for the rest of that chat.
 4a. Entries with a `restricted` tag are private to the member. Claude never
@@ -223,7 +231,7 @@ The developer approved all of these on 2026-12-20, except: no meeting bots or
 always-on recording, no saving without approval, no free-form notes or folders,
 no contact enrichment.
 
-**Meeting sweep and the From meetings inbox.**
+**Meeting sweep and the To review inbox** (called From meetings until 2026-12-28).
 - Claude reads the member's connected meeting recorder (Zoom, Otter, Granola,
   Fireflies, Fathom, Circleback, Read AI, tl;dv, Wispr Flow, or Gemini notes in
   Drive) through their own connectors. Skill section 13.
@@ -232,7 +240,7 @@ no contact enrichment.
   `saidBy`) and `meeting` `{title, tool, date, url}`. At most 100. The app keeps
   only those keys (`cleanInbox`), so a transcript written there by mistake is
   dropped on the next write.
-- The app's **From meetings (N)** button opens editable cards: Accept, Accept
+- The app's **To review (N)** button opens editable cards: Accept, Accept
   as a change to a conflicting entry, Reject, plus Accept all and Reject all.
   Only Accept writes an entry; its `source` is the meeting and `sourceUrl` the
   meeting link, `surface: sweep`.
@@ -290,3 +298,48 @@ for someone else.
 Pure functions in the PLUS block, tested by `tests/plus.test.js`;
 `tests/plus.e2e.js` covers the inbox, conflicts, check-backs, rhythm, tidy and briefs;
 `tests/links.e2e.js` covers Related, change flags, linking at save, combine and unlink.
+
+## Auto-save and the claude-mem ideas (built 2026-12-28)
+
+The developer asked for all five ideas and for saving without approval, except for kinds of
+things that should be approved. This replaces "no saving without approval" from 2026-12-20.
+
+**Save matrix.** First match wins. `saveRule` in the app's SAVE block and skill section 4 must agree.
+
+| If the entry | Then |
+|---|---|
+| Is a secret, off the record or on the never-save list | Never |
+| Has a Private tag | Ask |
+| Is a person note, Playbook entry or note, or judges a person | Ask |
+| Would go to the Team Logbook or to someone it is shared with | Ask |
+| Changes or may conflict with an entry | Ask |
+| Commits someone else, or quotes exact words | Ask |
+| Is a guess, or unclear on owner, date or number | Ask |
+| Comes from a meeting, group chat or past work | Inbox |
+| Was said plainly by the member, and its kind is on Auto | Save |
+
+- New Logbooks start on Ask. Settings has Off, Ask and Auto per kind, and one button for all low-risk kinds.
+- **Limit:** in chat Claude applies the table by judgment. Only the app's Ask box enforces it in code, and there
+  too Claude judges whether something was said plainly.
+- **Undo** erases the text and leaves `{id, status: "removed", auto, removedAt, reviewedAt}`, so the number is never reused.
+  Only for an active entry with `auto` and no `autoKept`. `takeEntries` hides markers from the whole app.
+- This week and the weekly review list unreviewed auto-saves (Saved for you): Keep or Remove.
+
+**Backfill.** Skill section 16. Suggestions with `origin: backfill`, a quote and a source date. Accepting one sets
+`createdAt` to the source date, so trends, conflicts and Accomplishments stay right; `reviewedAt` is now.
+
+**Top of mind.** `topOfMind`: active Playbook entries and lessons. Score is (1 + uses) halved every 45 days since last
+use or review; off below .35; at most 10. Pinned stay, taken-off never show. Personal Logbooks only: a teammate could otherwise write a "rule" that steers an owner's Claude. Claude counts uses in chat.
+No log of corrections is kept, so Claude notices a repeat only in this chat or in chats it can search.
+
+**Group chat sweep.** Skill section 17. Only chats the member names; same inbox, `origin: chat`; `meta/sweep.chatAt` holds the last check per chat.
+
+**Needs you.** Open `waiting` entries with `needs`. In a Team Logbook only owners get the answer buttons. That is a
+page rule, not a database rule: a teammate has write access to `entries`, so treat an answer as a record, not a signature.
+A decision or approval is also saved as a decision linked to the request.
+
+**Light index.** `meta/index`, rebuilt by the owner's open app 2.5 seconds after a change (after sharing syncs). One line
+per active entry (up to 1,500), top of mind ids, `at` and `last`. Claude catches up with two small queries, so a stale index
+costs a little reading, not a wrong answer. About 6% of the full size in the unit test. Cleared by Delete all my data.
+
+Tests: `tests/save.test.js`, `tests/save.e2e.js`.
