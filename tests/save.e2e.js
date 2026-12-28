@@ -67,7 +67,7 @@ function mock({entries, store: extra, team}) {
     const base = {entries: ENTRIES.slice(0, 3), store: [['team/config', {team: true, setupDone: true}], ['meta/settings', {restricted: ['HR'], autoSave: ['commitment']}]]};
     const [p, m] = await Promise.all([open({...base, team: 'owner'}), open({...base, team: 'mate'})]);
     const all = () => p.evaluate(() => [...window.__store].filter(([k]) => k.startsWith('entries/')).map(([, v]) => v));
-    await p.waitForTimeout(100); eq(await p.textContent('#needsBtn'), 'Needs you (2)'); await p.click('#needsBtn'); await p.screenshot({path: '/tmp/claude-0/rev/needs.png'});
+    await p.waitForTimeout(100); eq(await p.textContent('#needsBtn'), 'Needs you (2)'); await p.click('#needsBtn'); ok(!(await p.textContent('#patTabs')).includes('Top of mind'), 'no shared rules in a Team Logbook'); await p.screenshot({path: '/tmp/claude-0/rev/needs.png'});
     await p.fill('[aria-label="Answer or note for: Q1 hiring budget"]', 'Up to 3 hires'); await p.click('#patBody button:text-is("Approve")'); await p.waitForTimeout(150);
     const r = (await all()).find(e => e.id === 'LB-0001'), dec = (await all()).find(e => e.type === 'decision'); eq([r.status, r.answer, r.answerNote, r.answeredBy], ['done', 'approved', 'Up to 3 hires', 'Dana Lee']); eq([dec.title, dec.detail, dec.links], ['Approved: Q1 hiring budget', 'Up to 3 hires', [{to: 'LB-0001', rel: 'about'}]]);
     await p.click('#patBody button:text-is("Discuss")'); await p.waitForTimeout(100); const q = (await all()).find(e => e.id === 'LB-0002'); eq([q.status, q.answer], ['active', 'discuss']);

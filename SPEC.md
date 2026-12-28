@@ -329,7 +329,7 @@ things that should be approved. This replaces "no saving without approval" from 
 `createdAt` to the source date, so trends, conflicts and Accomplishments stay right; `reviewedAt` is now.
 
 **Top of mind.** `topOfMind`: active Playbook entries and lessons. Score is (1 + uses) halved every 45 days since last
-use or review; off below .35; at most 10. Pinned stay, taken-off never show. Claude counts uses in chat.
+use or review; off below .35; at most 10. Pinned stay, taken-off never show. Personal Logbooks only: a teammate could otherwise write a "rule" that steers an owner's Claude. Claude counts uses in chat.
 No log of corrections is kept, so Claude notices a repeat only in this chat or in chats it can search.
 
 **Group chat sweep.** Skill section 17. Only chats the member names; same inbox, `origin: chat`; `meta/sweep.chatAt` holds the last check per chat.
