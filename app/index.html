@@ -8,6 +8,93 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@700;800&family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=JetBrains+Mono:wght@500&display=swap">
 <style>
+/* Shared button kit: a copy of buttons.css. Change colors and sizes further down, not here. */
+:root {
+  --btn-accent: #0063FF;
+  --btn-on-accent: #FBFBFB;
+  --btn-surface: light-dark(#FBFBFB, #2E3745);
+  --btn-text: light-dark(#131E2A, #FBFBFB);
+  --btn-quiet: light-dark(#6E7783, #D3E4FF);
+  --btn-hover: light-dark(#D3E4FF, color-mix(in srgb, #2E3745, #6E7783 40%));
+  --btn-track: light-dark(#D3E4FF, #131E2A);
+  --btn-danger: #F86262;
+  --btn-radius: 9px;
+  --btn-edge: light-dark(rgb(3 26 60 / .16), rgb(251 251 251 / .14));
+  --btn-lift: 0 0 0 1px var(--btn-edge), 0 1px 2px rgb(3 26 60 / .14), 0 3px 6px -2px rgb(3 26 60 / .12);
+  --btn-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+.btn {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 6px 12px; border: 0; border-radius: var(--btn-radius);
+  background: var(--btn-surface); color: var(--btn-text);
+  font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), var(--btn-lift);
+  transition: background .2s, scale .2s var(--btn-ease), box-shadow .2s;
+}
+:is(.btn, .split, .seg)[hidden] { display: none; } /* the display above would beat the hidden attribute */
+.btn:hover { background: var(--btn-hover); }
+.btn:active { scale: .97; }
+.btn:focus-visible { outline: 2px solid var(--btn-accent); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; scale: 1; }
+.btn.sm { padding: 4px 8px; font-size: 12.5px; }
+.btn.primary { background: linear-gradient(rgb(255 255 255 / .14), rgb(255 255 255 / 0)) var(--btn-accent); color: var(--btn-on-accent); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 1px 2px rgb(3 26 60 / .3), 0 3px 6px -2px rgb(3 26 60 / .3); }
+.btn.primary:hover { filter: brightness(1.1); }
+.btn.quiet { background: none; color: var(--btn-quiet); box-shadow: none; }
+.btn.quiet:hover { background: var(--btn-hover); color: var(--btn-text); }
+.btn.danger { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--btn-danger) 55%, transparent), 0 1px 2px rgb(3 26 60 / .14); }
+
+/* Working: busy() in buttons.js sets data-state. Radix sets data-state=open and closed on its triggers, so match only ours.
+   --p (0 to 1) fills the button from the left. */
+.btn:is([data-state=busy], [data-state=done]) { cursor: default; }
+.btn:is([data-state=busy], [data-state=done]):active { scale: 1; }
+.btn:is([data-state=busy], [data-state=done]) > span { animation: btn-swap .3s var(--btn-ease); }
+.btn:is([data-state=busy], [data-state=done]) > span::before { content: ''; display: inline-block; vertical-align: -2px; margin-right: 7px; }
+.btn[data-state=busy] > span::before { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .8s linear infinite; }
+.btn[data-state=done] > span::before { width: 6px; height: 11px; margin-left: 3px; vertical-align: 0; box-sizing: border-box; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+.btn::before { content: ''; position: absolute; inset: 0; z-index: -1; background: currentColor; opacity: .16; transform-origin: left; scale: var(--p, 0) 1; transition: scale .3s linear; }
+@keyframes btn-spin { to { rotate: 360deg; } }
+@keyframes btn-swap { from { opacity: 0; filter: blur(4px); } }
+
+/* Hold to confirm: hold() in buttons.js. Letting go early drains the fill. */
+.btn[data-hold] { touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+.btn[data-hold]::before { background: var(--btn-danger); opacity: .4; scale: 0 1; transition: scale .25s var(--btn-ease); }
+.btn[data-hold=on]::before { scale: 1 1; transition: scale var(--hold, 1.2s) linear; }
+
+/* Undo countdown ring: countdown() in buttons.js */
+.btn .ring { width: 14px; height: 14px; rotate: -90deg; fill: none; stroke: currentColor; stroke-width: 3; }
+.btn .ring circle:first-child { opacity: .25; }
+.btn .ring circle + circle { stroke-dasharray: 1; animation: btn-ring var(--t) linear var(--from, 0s) both; }
+@keyframes btn-ring { to { stroke-dashoffset: 1; } }
+
+/* Split button: <span class="split"><button class="btn primarymary">Send</button><select class="btn primarymary">…</select></span>
+   The menu is a real <select>, so keyboard, touch and screen readers already work. */
+.split { position: relative; display: inline-flex; }
+.split > .btn:first-child { border-radius: var(--btn-radius) 0 0 var(--btn-radius); }
+.split > select.btn { appearance: none; width: 30px; padding: 0; margin-left: 1px; border-radius: 0 var(--btn-radius) var(--btn-radius) 0; color: transparent; }
+.split > select.btn option { color: var(--btn-text); background: var(--btn-surface); }
+.split::after { content: ''; position: absolute; z-index: 1; right: 8px; top: calc(50% - 7px); width: 14px; height: 14px; pointer-events: none; background: var(--btn-text);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.split:has(> select.primary)::after { background: var(--btn-on-accent); }
+
+/* Tabs: <span class="seg"><label><input type="radio" name="x">Day</label>…</span>, or buttons with aria-pressed="true", or role="tab" buttons with aria-selected="true".
+   The raised thumb slides where the browser has anchor positioning and just appears elsewhere. */
+.seg { position: relative; isolation: isolate; display: inline-flex; padding: 3px; border-radius: calc(var(--btn-radius) + 2px); background: var(--btn-track); anchor-scope: --seg; }
+.seg > * { padding: 4px 12px; border: 0; border-radius: calc(var(--btn-radius) - 2px); background: none; color: var(--btn-text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg > :is(:has(:checked), [aria-pressed=true], [aria-selected=true]) { anchor-name: --seg; background: var(--btn-surface); box-shadow: var(--btn-lift); }
+.seg > :is(:has(:focus-visible), :focus-visible) { outline: 2px solid var(--btn-accent); outline-offset: 2px; }
+@supports (anchor-scope: --seg) {
+  .seg:has(:checked, [aria-pressed=true], [aria-selected=true])::before { content: ''; position: absolute; z-index: -1; position-anchor: --seg; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); border-radius: calc(var(--btn-radius) - 2px); background: var(--btn-surface); box-shadow: var(--btn-lift); transition: inset .35s var(--btn-ease); }
+  .seg > :is(:has(:checked), [aria-pressed=true], [aria-selected=true]) { background: none; box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn > span, .btn > span::before, .btn .ring circle, .seg::before { animation: none !important; transition: none !important; }
+  .btn .ring { display: none; }
+}
+/* End of button kit */
 .t-ink-light{--bg:#F6F3EC;--sf:#FFFDF8;--sf2:#EFEAE0;--tx:#1C2230;--mu:#5A6170;--ln:#DED8CB;--ac:#C2410C;--on:#FFFFFF;--so:#F8E3D6;--st:#8A2E08;--hd:'Fraunces',Georgia,serif;--mo:'IBM Plex Mono',ui-monospace,monospace;--r:10px;color-scheme:light}
 .t-ink-dark{--bg:#1A1714;--sf:#24201B;--sf2:#2E2923;--tx:#F1ECE2;--mu:#A89F92;--ln:#3A342C;--ac:#F08A4B;--on:#1A0E05;--so:#4A2814;--st:#FFB48A;--hd:'Fraunces',Georgia,serif;--mo:'IBM Plex Mono',ui-monospace,monospace;--r:10px;color-scheme:dark}
 .t-clear-light{--bg:#F4F6F8;--sf:#FFFFFF;--sf2:#EEF2F6;--tx:#0F172A;--mu:#526070;--ln:#E2E8F0;--ac:#0F766E;--on:#FFFFFF;--so:#D7F0EC;--st:#0B5A54;--hd:'Manrope',system-ui,sans-serif;--mo:'JetBrains Mono',ui-monospace,monospace;--r:14px;color-scheme:light}
@@ -24,17 +111,16 @@ h1{margin:0;font:700 clamp(28px,4vw,36px)/1.05 var(--hd)}
 h2{margin:0;font:700 20px/1.2 var(--hd)}
 .sub{color:var(--mu);font-size:14px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.btn{min-height:44px;padding:0 16px;border-radius:var(--r);border:1px solid var(--ln);background:var(--sf);font-weight:600;font-size:14px}
-.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--on)}
+body{--btn-accent:var(--ac);--btn-on-accent:var(--on);--btn-surface:light-dark(var(--sf),color-mix(in srgb,var(--sf),var(--tx) 11%));--btn-text:var(--tx);--btn-quiet:var(--mu);--btn-hover:light-dark(var(--sf2),color-mix(in srgb,var(--sf),var(--tx) 19%));--btn-track:var(--sf2);--btn-radius:var(--r)}
+.btn{min-height:44px;padding:0 16px;font-weight:600;font-size:14px}
 .btn.sm{min-height:36px;padding:0 12px;font-size:13px}
-.btn.ghost{border-color:transparent;background:transparent;color:var(--mu)}
 .chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--ln);background:var(--sf);font-size:14px;font-weight:500}
 .chip.on{background:var(--ac);border-color:var(--ac);color:var(--on)}
 .chip.block{background:var(--tx);border-color:var(--tx);color:var(--sf)}
 .chip.no{background:var(--sf2);color:var(--mu);border-style:dashed}
-.seg{display:inline-flex;padding:3px;gap:2px;border-radius:999px;background:var(--sf2);border:1px solid var(--ln)}
-.seg button{min-height:36px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--mu);font-weight:600;font-size:13px}
-.seg button.on{background:var(--sf);color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.seg{flex-wrap:wrap}
+.seg button{min-height:36px;padding:0 14px;font-weight:600}
+.seg button:not([aria-pressed=true]){color:var(--mu)}
 input[type=text],input[type=search],input[type=url],input[type=date],select,textarea{width:100%;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--ln);background:var(--sf);font-size:16px}
 textarea{min-height:80px;resize:vertical}
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mu);font-weight:500}
@@ -71,7 +157,7 @@ ol.steps{margin:8px 0;padding-left:22px}ol.steps li{margin-bottom:8px}
 .zh{font-size:13px;font-weight:600}
 .chip[draggable=true]{cursor:grab}
 h1{display:flex;align-items:center;gap:12px}#brandLogo{height:36px;width:auto;max-width:160px;object-fit:contain;display:block}#brandLogo[hidden]{display:none}
-header.branded{background:var(--hb);color:var(--hf)}header.branded .sub{color:var(--hf);opacity:.8}header.branded .btn:not(.pri){background:transparent;color:var(--hf);border-color:color-mix(in srgb,var(--hf) 35%,transparent)}header.branded .btn:not(.pri):hover{background:color-mix(in srgb,var(--hf) 12%,transparent)}
+header.branded{background:var(--hb);color:var(--hf)}header.branded .sub{color:var(--hf);opacity:.8}header.branded .btn:not(.primary){background:transparent;color:var(--hf);box-shadow:0 0 0 1px color-mix(in srgb,var(--hf) 35%,transparent)}header.branded .btn:not(.primary):hover{background:color-mix(in srgb,var(--hf) 12%,transparent)}
 .swatch{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx)}.swatch input[type=color]{width:44px;height:36px;padding:2px;border:1px solid var(--ln);border-radius:8px;background:var(--sf)}
 .warn{color:#C2410C;font-size:13px}
 .say{font:500 13px var(--mo);background:var(--sf2);border-radius:8px;padding:8px 10px;user-select:all}
@@ -137,7 +223,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
   <div class="row">
     <button class="btn" id="needsBtn" type="button" hidden>Needs you</button>
     <button class="btn" id="inboxBtn" type="button" hidden>To review</button>
-    <button class="btn pri" id="newBtn" type="button">New entry</button>
+    <button class="btn primary" id="newBtn" type="button">New entry</button>
     <button class="btn" id="patBtn" type="button">Patterns</button>
     <button class="btn" id="setBtn" type="button">Settings</button>
     <button class="btn" id="reqBtn" type="button" hidden>Request a change</button>
@@ -166,7 +252,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="starters" id="starters"></div>
     <form id="ask" class="row" style="flex-wrap:nowrap">
       <input type="text" id="askIn" placeholder="What's overdue? What did we decide about the offsite?" autocomplete="off">
-      <button class="btn pri" type="submit">Ask</button>
+      <button class="btn primary" type="submit">Ask</button>
     </form>
     <div class="status" id="askStatus"></div>
   </section>
@@ -195,7 +281,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <div class="status" id="entryStatus"></div>
     <div class="row" style="justify-content:flex-end">
       <button class="btn" type="button" id="entryCancel">Cancel</button>
-      <button class="btn pri" type="submit">Save</button>
+      <button class="btn primary" type="submit">Save</button>
     </div>
   </form>
 </dialog>
@@ -213,7 +299,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <button class="btn" type="button" id="viewClose">Close</button>
       <button class="btn" type="button" id="viewTeam" hidden>Send to Team</button>
       <button class="btn" type="button" id="viewDone">Mark done</button>
-      <button class="btn pri" type="button" id="viewChange">Change</button>
+      <button class="btn primary" type="button" id="viewChange">Change</button>
     </div>
   </div>
 </dialog>
@@ -223,16 +309,16 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <h2 id="patTitle">Patterns</h2>
     <div class="seg" id="patTabs" role="group" aria-label="View"></div>
     <div id="patBody"></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="patClose">Done</button></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" type="button" id="patClose">Done</button></div>
   </div>
 </dialog>
 <dialog id="inboxDlg" aria-labelledby="inboxTitle">
   <div class="dlg">
     <h2 id="inboxTitle">To review</h2>
     <p class="note" style="margin:0">Claude found these in your meetings, group chats or past work. Edit any of them, then Accept or Reject each one. None of them is in your Logbook until you accept it. Transcripts and messages are never stored here: only what you see below.</p>
-    <div class="row"><button class="btn sm" type="button" id="inboxAll">Accept all</button><button class="btn sm ghost" type="button" id="inboxNone">Reject all</button><span class="status" id="inboxStatus" role="status"></span></div>
+    <div class="row"><button class="btn sm" type="button" id="inboxAll">Accept all</button><button class="btn sm quiet" type="button" id="inboxNone">Reject all</button><span class="status" id="inboxStatus" role="status"></span></div>
     <div id="inboxList" class="stack2"></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="inboxClose">Done</button></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" type="button" id="inboxClose">Done</button></div>
   </div>
 </dialog>
 <dialog id="reqDlg" aria-labelledby="reqTitle">
@@ -246,7 +332,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
     <label for="rNote">Why, or what exactly</label>
     <textarea id="rNote" maxlength="500" rows="3"></textarea>
     <div id="rMine"></div>
-    <div class="row" style="justify-content:space-between"><span class="note" id="rStatus" role="status"></span><span class="row"><button class="btn" type="button" id="rCancel">Close</button><button class="btn pri" type="submit">Send request</button></span></div>
+    <div class="row" style="justify-content:space-between"><span class="note" id="rStatus" role="status"></span><span class="row"><button class="btn" type="button" id="rCancel">Close</button><button class="btn primary" type="submit">Send request</button></span></div>
   </form>
 </dialog>
 <dialog id="setDlg" aria-labelledby="setTitle">
@@ -265,7 +351,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
         </div>
         <div class="note">The preview is live. A dark background makes a dark scheme. Cards, lines and soft colors are mixed from these three.</div>
         <div class="status" id="csWarn" role="status"></div>
-        <div class="row"><button class="btn pri sm" type="button" id="csSave">Save scheme</button><button class="btn sm" type="button" id="csCancel">Cancel</button><button class="btn sm" type="button" id="csDelete" hidden>Delete this scheme</button></div>
+        <div class="row"><button class="btn primary sm" type="button" id="csSave">Save scheme</button><button class="btn sm" type="button" id="csCancel">Cancel</button><button class="btn sm" type="button" id="csDelete" hidden>Delete this scheme</button></div>
       </div>
     </div>
     <div class="sgroup" id="sTeamLink" hidden>
@@ -286,7 +372,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
         <label class="swatch" style="flex-direction:row"><input type="color" id="bAccent" value="#0F766E"> Main color (buttons, highlights)</label>
         <label class="swatch" style="flex-direction:row"><input type="checkbox" id="bHeaderOn"> Header color <input type="color" id="bHeader" value="#0F172A"></label>
       </div>
-      <div class="row"><label class="btn sm" for="bLogo" style="display:inline-flex;align-items:center;cursor:pointer">Upload logo</label><input type="file" id="bLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden><button class="btn sm" type="button" id="bLogoClear">Remove logo</button><button class="btn sm ghost" type="button" id="bReset">Reset brand</button></div>
+      <div class="row"><label class="btn sm" for="bLogo" style="display:inline-flex;align-items:center;cursor:pointer">Upload logo</label><input type="file" id="bLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden><button class="btn sm" type="button" id="bLogoClear">Remove logo</button><button class="btn sm quiet" type="button" id="bReset">Reset brand</button></div>
       <div class="warn" id="bWarn"></div>
       <div class="note"><b>Let Claude find it.</b> In any Claude chat, say the line below with your company's name or website. Claude looks up the official site, shows you the colors it found, and sets them here once you say yes. For the logo, it tells you where to download it so you can upload it above.</div>
       <div class="say" id="bSay">Set my Logbook brand from [company name or website]</div>
@@ -362,7 +448,7 @@ dialog form,.dlg{display:flex;flex-direction:column;gap:14px;padding:24px;overfl
       <p class="note" style="margin:0">Deletes every entry, setting, brand and share in this Logbook, and every copy shared with other people. It can't be undone, so export first. To also delete what the Logbook server holds (your sign-in and anything you sent), say "delete all my Logbook data" in Claude.</p>
       <div class="row"><input id="wipeConfirm" autocomplete="off" placeholder="Type DELETE" aria-label="Type DELETE to confirm"><button class="btn sm" type="button" id="wipeBtn" disabled>Delete everything</button></div>
     </div>
-    <div class="row dfoot" style="justify-content:space-between"><div class="status" id="setStatus"></div><button class="btn pri" type="button" id="setClose">Done</button></div>
+    <div class="row dfoot" style="justify-content:space-between"><div class="status" id="setStatus"></div><button class="btn primary" type="button" id="setClose">Done</button></div>
   </div>
 </dialog>
 
@@ -631,7 +717,7 @@ function showConflict(list) {
   box.hidden = false; $('entryStatus').textContent = '';
   box.replaceChildren(el('div', {}, 'This may say something different from what is already in your Logbook:'),
     ...list.slice(0, 3).map(o => el('div', {class:'row', style:'justify-content:space-between'}, el('span', {}, el('b', {}, o.title), el('span', {class:'note'}, ' · ' + shortDate(o.createdAt))), el('button', {type:'button', class:'btn sm', onclick: () => go(o.id)}, 'Save as a change to this'))),
-    el('div', {}, el('button', {type:'button', class:'btn sm ghost', onclick: () => go(null)}, 'Keep both')));
+    el('div', {}, el('button', {type:'button', class:'btn sm quiet', onclick: () => go(null)}, 'Keep both')));
 }
 function openEntry(prefill = {}, supersedes = null) {
   editing = supersedes; conflictOk = false; $('entryConflict').hidden = true;
@@ -721,14 +807,14 @@ function renderRelated(e) {
     ...rel.map(r => el('div', {class:'row', style:'flex-wrap:nowrap'},
       el('button', {type:'button', class:'mrow', style:'flex:1', onclick: () => openView(r.e.id)}, el('span', {class:'note'}, (r.dir === 'out' ? REL[r.rel] : REL_IN[r.rel]) + ': '), r.e.title),
       can && r.rel === 'duplicates' && e.status === 'active' && r.e.status === 'active' ? el('button', {type:'button', class:'btn sm', onclick: () => combine(r.e)}, 'Combine, keep the newer') : null,
-      can && r.dir === 'out' ? el('button', {type:'button', class:'btn sm ghost', 'aria-label':'Unlink ' + r.e.title, onclick: () => setLinks((e.links || []).filter(l => (current(l.to, byId) || {}).id !== r.e.id), 'Unlinked')}, 'Unlink') : null)),
+      can && r.dir === 'out' ? el('button', {type:'button', class:'btn sm quiet', 'aria-label':'Unlink ' + r.e.title, onclick: () => setLinks((e.links || []).filter(l => (current(l.to, byId) || {}).id !== r.e.id), 'Unlinked')}, 'Unlink') : null)),
     ...sug.map(o => el('div', {class:'row', style:'flex-wrap:nowrap'}, el('span', {class:'note', style:'flex:1'}, 'Suggested: ' + REL[relFor(e, o)].toLowerCase() + ' "' + o.title + '"'),
       el('button', {type:'button', class:'btn sm', onclick: () => setLinks([...(e.links || []), {to: o.id, rel: relFor(e, o)}], 'Linked')}, 'Link'))),
     rel.length && !readOnly ? el('div', {}, el('button', {type:'button', class:'btn sm', onclick: () => { $('viewDlg').close(); viewing = null; askNow(pictureOf(e)); }}, 'The whole picture, from Claude')) : null].filter(Boolean);
 }
 function autoButtons(e, after = () => {}) {
   const st = el('span', {class:'status', role:'status'}), act = fn => async () => { try { await fn(e.id); after(); if ($('patDlg').open) renderPat(); } catch (err) { st.textContent = 'Not changed: ' + (err.message || err); } };
-  return el('div', {class:'row'}, el('button', {type:'button', class:'btn sm', 'aria-label':'Keep: ' + e.title, onclick: act(keepAuto)}, 'Keep'), el('button', {type:'button', class:'btn sm ghost', 'aria-label':'Remove: ' + e.title, onclick: act(removeAuto)}, 'Remove'), st);
+  return el('div', {class:'row'}, el('button', {type:'button', class:'btn sm', 'aria-label':'Keep: ' + e.title, onclick: act(keepAuto)}, 'Keep'), el('button', {type:'button', class:'btn sm quiet', 'aria-label':'Remove: ' + e.title, onclick: act(removeAuto)}, 'Remove'), st);
 }
 const nudgePrompt = e => 'Draft a short, friendly follow-up I can send to ' + (e.who || 'the person') + ' about "' + e.title + '"' + (e.due ? ', which was due ' + e.due : '') + '. Use my person notes about them if any. Two to four sentences, ready to paste. Do not send anything.';
 function renderViewExtra(e) {
@@ -1363,7 +1449,7 @@ function renderMapSide() {
   const g = mapGraph; if (!g) return;
   const n = g.nodes.find(x => x.id === mapSel);
   $('mapSide').replaceChildren(n
-    ? el('div', {class:'stack2'}, el('div', {class:'row'}, el('span', {class:'dot', style:'background:' + colorOf(n.cluster)}), el('h3', {}, n.label), n.restricted ? el('span', {class:'tag lock'}, 'Private') : null, el('button', {type:'button', class:'btn ghost sm', onclick: () => selectNode(null)}, 'Clear')),
+    ? el('div', {class:'stack2'}, el('div', {class:'row'}, el('span', {class:'dot', style:'background:' + colorOf(n.cluster)}), el('h3', {}, n.label), n.restricted ? el('span', {class:'tag lock'}, 'Private') : null, el('button', {type:'button', class:'btn quiet sm', onclick: () => selectNode(null)}, 'Clear')),
         el('div', {class:'note'}, n.count + ' entr' + (n.count === 1 ? 'y' : 'ies') + (n.kind === 'person' ? ' involving this person' : ' on this subject') + '. Select one to open it.'),
         ...n.entries.map(id => entries.find(e => e.id === id)).filter(Boolean).slice(0, 12).map(e => el('button', {type:'button', class:'mrow', onclick: () => { $('patDlg').close(); openView(e.id); }}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), ' ', e.title)))
     : el('div', {class:'stack2'}, el('h3', {}, g.clusters.length + ' clusters'),
@@ -1406,7 +1492,7 @@ function renderWeek() {
     ...sec('What changed', 'Entries you replaced this week, old to new.', w.changes.map(c => el('div', {class:'conf'}, el('div', {class:'note', style:'text-decoration:line-through'}, c.from.title), linkRow(c.to))), 'Nothing was replaced.'),
     ...sec('Trends', null, [...w.subjects.slice(0, 4), ...w.people.slice(0, 3)].map(trendRow), 'No subject or person stands out yet.'),
     ...sec('Wins and metrics this week', null, [...w.wins, ...w.metrics].map(e => linkRow(e, e.who || '')), 'None logged this week.'),
-    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri', onclick: () => { $('patDlg').close(); askNow(REVIEW_PROMPT); }}, 'Run the full review with Claude')));
+    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn primary', onclick: () => { $('patDlg').close(); askNow(REVIEW_PROMPT); }}, 'Run the full review with Claude')));
 }
 function renderAutos() {
   const a = entries.filter(canUndo).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt))); if (!a.length) return [];
@@ -1444,8 +1530,8 @@ function renderNeeds() {
     return el('div', {class:'pcard'}, el('div', {class:'row'}, el('span', {class:'tag'}, NEEDS[e.needs]), el('span', {class: late ? 'warn' : 'note'}, [e.who, e.due ? (late ? 'Overdue, ' : 'by ') + fmtDate(e.due) : 'no date', ageDays(e.createdAt, new Date()) + ' days open'].filter(Boolean).join(' · '))),
       el('div', {style:'font-size:17px'}, e.title), e.detail ? el('div', {class:'note', style:'white-space:pre-wrap'}, e.detail) : null,
       e.answer === 'discuss' ? el('div', {class:'warn'}, 'Wants to discuss' + (e.answerNote ? ': ' + e.answerNote : '')) : null,
-      can ? note : null, can ? el('div', {class:'row'}, ...(e.needs === 'approval' ? [el('button', {type:'button', class:'btn pri sm', onclick: go('approved')}, 'Approve'), el('button', {type:'button', class:'btn sm', onclick: go('declined')}, 'Decline')] : [el('button', {type:'button', class:'btn pri sm', onclick: go('answered', true)}, e.needs === 'decision' ? 'Decide' : 'Answer')]),
-        el('button', {type:'button', class:'btn sm ghost', onclick: go('discuss')}, 'Discuss')) : null, st);
+      can ? note : null, can ? el('div', {class:'row'}, ...(e.needs === 'approval' ? [el('button', {type:'button', class:'btn primary sm', onclick: go('approved')}, 'Approve'), el('button', {type:'button', class:'btn sm', onclick: go('declined')}, 'Decline')] : [el('button', {type:'button', class:'btn primary sm', onclick: go('answered', true)}, e.needs === 'decision' ? 'Decide' : 'Answer')]),
+        el('button', {type:'button', class:'btn sm quiet', onclick: go('discuss')}, 'Discuss')) : null, st);
   };
   $('patBody').replaceChildren(el('div', {class:'stack2'}, el('div', {class:'note'}, (team ? 'Open decisions, approvals and questions. An answer closes the request' : 'What you need from other people before you can move. Record their answer here. It closes the request') + ', and a decision or approval is logged as a decision.' + (can ? '' : ' Only owners can answer here.')),
     people.length > 1 ? el('div', {class:'row', role:'group', 'aria-label':'Whose'}, ...['', ...people.filter(Boolean)].map(p => el('button', {type:'button', class:'chip sm' + (needsWho === p ? ' on' : ''), 'aria-pressed': String(needsWho === p), onclick: () => { needsWho = p; renderNeeds(); }}, p || 'Everyone'))) : null,
@@ -1458,7 +1544,7 @@ function renderTop() {
   const b = (e, l, pin) => el('button', {type:'button', class:'btn sm', 'aria-label': l + ': ' + e.title, onclick: set(e, pin)}, l);
   $('patBody').replaceChildren(el('div', {class:'note'}, 'The standing rules Claude reads at the start of a chat, up to ' + TOP_MAX + '. They come from your Playbook and lessons. A rule moves up each time it is used and fades when it is not. Pin one to keep it here.'),
     ...(t.on.length ? t.on.map(({e}) => row(e, e.pin === 'on' ? b(e, 'Unpin', '') : b(e, 'Pin', 'on'), b(e, 'Take off', 'off'))) : [el('div', {class:'empty'}, 'No rules yet. Add how you or your principal want things done.')]),
-    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri sm', onclick: () => { $('patDlg').close(); openEntry({type:'guidance'}); }}, 'Add a rule')),
+    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn primary sm', onclick: () => { $('patDlg').close(); openEntry({type:'guidance'}); }}, 'Add a rule')),
     ...(t.off.length ? [el('h3', {}, 'Not on the list'), el('div', {class:'note'}, 'Faded, taken off or past the limit. Still in your Logbook.'), ...t.off.slice(0, 15).map(({e}) => row(e, b(e, 'Pin', 'on')))] : []));
 }
 let tidySkip = [];
@@ -1470,8 +1556,8 @@ function renderTidy() {
   $('patBody').replaceChildren(el('div', {class:'note'}, q.length + (q.length === 1 ? ' item' : ' items') + ' to look at, one at a time: still true, done, change it, or skip.'),
     el('div', {class:'pcard'}, el('div', {class:'row'}, el('span', {class:'tag'}, TYPES[e.type] || 'Note'), el('span', {class:'note'}, why[w] + (e.due ? ' · due ' + fmtDate(e.due) : '') + (e.who ? ' · ' + e.who : ''))),
       el('div', {style:'font-size:17px'}, e.title), e.detail ? el('div', {class:'note'}, e.detail.slice(0, 300)) : null,
-      el('div', {class:'row'}, el('button', {type:'button', class:'btn pri sm', onclick: () => upd({})}, 'Still true'), el('button', {type:'button', class:'btn sm', onclick: () => upd({status: 'done', doneAt: new Date().toISOString()})}, 'Done'),
-        el('button', {type:'button', class:'btn sm', onclick: () => { tidySkip.push(e.id); $('patDlg').close(); openEntry(e, e.id); }}, 'Change'), el('button', {type:'button', class:'btn sm ghost', onclick: pass}, 'Skip'))));
+      el('div', {class:'row'}, el('button', {type:'button', class:'btn primary sm', onclick: () => upd({})}, 'Still true'), el('button', {type:'button', class:'btn sm', onclick: () => upd({status: 'done', doneAt: new Date().toISOString()})}, 'Done'),
+        el('button', {type:'button', class:'btn sm', onclick: () => { tidySkip.push(e.id); $('patDlg').close(); openEntry(e, e.id); }}, 'Change'), el('button', {type:'button', class:'btn sm quiet', onclick: pass}, 'Skip'))));
 }
 const PREP_PROMPT = 'I have a meeting coming up. Ask me who it is with or which meeting, then for each person: what I owe them, what they owe me (late ones first, with dates), open decisions involving them, their person notes and my playbook entries about them, and any lesson from meetings like this one. Then suggest three things to raise.';
 const FRIDAY_PROMPT = "Draft my Friday brief to my principal from this week's entries: wins, decisions made, what changed, and what needs their decision or help. Leave out every entry marked restricted (private). Follow my playbook entries on how they like to be briefed. Under 200 words, ready to paste.";
@@ -1479,7 +1565,7 @@ const TURNOVER_PROMPT = 'Draft a one-page turnover brief for whoever takes over 
 let sinceFrom = '';
 function renderBriefs() {
   const go = q => { $('patDlg').close(); askNow(q); };
-  const card = (title, note, btn, q) => el('div', {class:'box'}, el('b', {}, title), el('div', {class:'note'}, note), el('div', {}, el('button', {type:'button', class:'btn sm pri', onclick: () => go(q)}, btn)));
+  const card = (title, note, btn, q) => el('div', {class:'box'}, el('b', {}, title), el('div', {class:'note'}, note), el('div', {}, el('button', {type:'button', class:'btn sm primary', onclick: () => go(q)}, btn)));
   const d = isDay(sinceFrom) ? sinceDigest(entries, sinceFrom, new Date()) : null;
   $('patBody').replaceChildren(el('div', {class:'stack2'},
     card('Prep me for a meeting', 'For each person: what you owe them, what they owe you, open decisions and their person notes. Runs only when you ask.', 'Prep a meeting', PREP_PROMPT),
@@ -1489,7 +1575,7 @@ function renderBriefs() {
       el('label', {class:'row', style:'gap:8px;align-items:center;flex-direction:row'}, 'Since', el('input', {type:'date', value: sinceFrom, max: today(), style:'max-width:200px', onchange: ev => { sinceFrom = ev.target.value; renderBriefs(); }})),
       d ? el('div', {class:'stack2'}, el('div', {class:'note'}, d.added + ' new entries, ' + d.decisions.length + ' decisions, ' + d.changes.length + ' changed, ' + d.done.length + ' closed, ' + d.overdue.length + ' overdue now.'),
         ...d.decisions.slice(0, 8).map(e => linkRow(e, shortDate(e.createdAt))), ...d.changes.slice(0, 5).map(c => linkRow(c.to, 'replaced "' + c.from.title + '"')), ...d.overdue.slice(0, 8).map(e => linkRow(e, 'due ' + fmtDate(e.due))),
-        el('div', {}, el('button', {type:'button', class:'btn sm pri', onclick: () => go('I was away from ' + sinceFrom + '. Brief me on what changed since then: new decisions, what was replaced and why, what was closed, what is overdue now, new wins, and anything waiting on me. Shortest useful version first.')}, 'Write it up with Claude'))) : null)));
+        el('div', {}, el('button', {type:'button', class:'btn sm primary', onclick: () => go('I was away from ' + sinceFrom + '. Brief me on what changed since then: new decisions, what was replaced and why, what was closed, what is overdue now, new wins, and anything waiting on me. Shortest useful version first.')}, 'Write it up with Claude'))) : null)));
 }
 const PERIODS = {week: ['This week', 7], quarter: ['Last 90 days', 90], year: ['This year', 0], all: ['All time', -1], custom: ['Custom', null]};
 let winFrom = '', winTo = '';
@@ -1508,7 +1594,7 @@ function renderWins() {
     ...(winWho === '' && r.people.length > 1 ? [el('div', {class:'note'}, 'By person: ' + r.people.map(([p, n]) => (p || 'You') + ' ' + n).join(', '))] : []),
     el('h3', {}, 'Metrics'), ...(r.metrics.length ? r.metrics.map(m => el('div', {class:'prow'}, el('span', {}, m.name), el('span', {}, m.from === m.to ? m.to : m.from + ' → ' + m.to), el('span', {class: m.change > 0 ? 'up' : m.change < 0 ? 'down' : 'note'}, m.change ? (m.change > 0 ? '+' : '') + Math.round(m.change * 100) / 100 : m.updates + (m.updates > 1 ? ' updates' : ' update')))) : [el('div', {class:'note'}, 'No metrics logged in this period.')]),
     el('h3', {}, 'Every win'), ...(r.wins.length ? r.wins.map(e => linkRow(e, shortDate(e.createdAt) + (e.who ? ', ' + e.who : ''))) : [el('div', {class:'note'}, 'None yet. Claude offers to save wins as they come up.')]),
-    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn pri', onclick: () => { $('patDlg').close(); askNow(prompt); }}, 'Draft review write-up with Claude')));
+    el('div', {class:'row', style:'margin-top:12px'}, el('button', {type:'button', class:'btn primary', onclick: () => { $('patDlg').close(); askNow(prompt); }}, 'Draft review write-up with Claude')));
 }
 const hourName = h => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour: 'numeric'});
 function renderPatterns() {
@@ -1582,10 +1668,10 @@ function draftCard(f) {
     (fields.links || []).length ? el('div', {class:'meta'}, fields.links.map(l => REL[l.rel] + ' "' + (entries.find(x => x.id === l.to) || {}).title + '"').join(' · ')) : null,
     clash.length ? el('div', {class:'warn'}, 'May conflict with "' + clash[0].title + '".') : null,
     el('div', {class:'row'},
-      el('button', {type:'button', class:'btn pri sm', onclick: ev => save(ev, sup)}, 'Save'),
+      el('button', {type:'button', class:'btn primary sm', onclick: ev => save(ev, sup)}, 'Save'),
       clash.length ? el('button', {type:'button', class:'btn sm', onclick: ev => save(ev, clash[0].id)}, 'Save as a change to it') : null,
       el('button', {type:'button', class:'btn sm', onclick: () => { card.remove(); openEntry(fields, sup); }}, 'Edit'),
-      el('button', {type:'button', class:'btn sm ghost', onclick: () => card.replaceChildren(el('div', {class:'note'}, 'Skipped.'))}, 'Skip')),
+      el('button', {type:'button', class:'btn sm quiet', onclick: () => card.replaceChildren(el('div', {class:'note'}, 'Skipped.'))}, 'Skip')),
     st);
   $('log').append(card); $('log').scrollTop = $('log').scrollHeight;
 }
@@ -1672,9 +1758,9 @@ function proposalCard(p) {
     el('label', {for: id('detail')}, 'Detail', el('textarea', {id: id('detail'), maxlength: 2000, rows: 2}, p.detail || '')),
     clash.length ? el('div', {class:'warn'}, 'May conflict with "' + clash[0].title + '".') : null,
     el('div', {class:'row'},
-      el('button', {type:'button', class:'btn pri sm', onclick: () => act(async () => { await saveEntry(fromProposal(read())); await dropProposals([p.pid]); }, 'Accepted')}, 'Accept'),
+      el('button', {type:'button', class:'btn primary sm', onclick: () => act(async () => { await saveEntry(fromProposal(read())); await dropProposals([p.pid]); }, 'Accepted')}, 'Accept'),
       clash.length ? el('button', {type:'button', class:'btn sm', onclick: () => act(async () => { await saveEntry(fromProposal(read()), clash[0].id); await dropProposals([p.pid]); }, 'Accepted as a change')}, 'Accept as a change to it') : null,
-      el('button', {type:'button', class:'btn sm ghost', onclick: () => act(() => dropProposals([p.pid]), 'Rejected')}, 'Reject')),
+      el('button', {type:'button', class:'btn sm quiet', onclick: () => act(() => dropProposals([p.pid]), 'Rejected')}, 'Reject')),
     st);
   async function act(fn, msg) { const bs = card.querySelectorAll('button'); bs.forEach(b => b.disabled = true); st.textContent = 'Working…'; try { await fn(); card.classList.add('gone'); st.textContent = msg; } catch (err) { bs.forEach(b => b.disabled = false); st.textContent = 'Not done: ' + (err.message || err); } }
   return {card, read};
@@ -1774,7 +1860,7 @@ function renderTeam() {
       el('button', {type:'button', class:'btn', onclick: async () => { teamCfg = {...teamCfg, setupDone: !done}; await db.doc('team/config').set(teamCfg).catch(() => {}); renderTeam(); showTeamBanner(); }}, done ? 'Show as not done' : 'Mark setup done')),
     el('h3', {}, 'Requests'),
     pend.length ? el('div', {}, ...pend.map(({uid, r}) => el('div', {class:'mrow'}, el('strong', {}, (names[uid] || 'A teammate') + ': '), say(r), r.note ? el('span', {class:'note'}, ' (' + r.note + ')') : null, ' ',
-      el('button', {type:'button', class:'btn pri', onclick: () => decide(uid, r.rid, true)}, 'Approve'), ' ',
+      el('button', {type:'button', class:'btn primary', onclick: () => decide(uid, r.rid, true)}, 'Approve'), ' ',
       el('button', {type:'button', class:'btn', onclick: () => decide(uid, r.rid, false)}, 'Decline')))) : el('p', {class:'note'}, 'No requests waiting.'));
 }
 async function decide(uid, rid, ok) {
